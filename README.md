@@ -22,13 +22,17 @@ CH552 系列（`1209:5523/5524/5525`）是默认验证过的。
 ### 依赖
 
 ```bash
-sudo apt install libusb-1.0-0
-python3 -m pip install -r requirements.txt
+python3 -m pip install -r requirements.txt   # hid + pyusb
 ```
 
-### USB 权限（Linux 必须）
+主后端是 Python `hid`（hidapi）：直接访问 `/dev/hidraw*`，
+**不需要 libusb，也不需要内核驱动 detach**，Windows/macOS 也免驱。
+`pyusb` 只作为可选回退（`--backend pyusb`）。
 
-普通用户默认没有 raw HID 的读写权限。安装仓库里的 udev 规则：
+### hidraw 权限（Linux，可选）
+
+hidapi 走 `/dev/hidraw*`。很多桌面系统已经允许当前登录用户访问；
+如果 `status` 报权限错误，装一个 **hidraw-only** 规则（不是 USB 规则）：
 
 ```bash
 cd /home/aa/source/kb_indicator
@@ -38,7 +42,7 @@ sudo ./install_udev.sh
 或者手动：
 
 ```bash
-sudo cp 99-ch552-qmk.rules /etc/udev/rules.d/
+python3 kb_indicator.py list --udev | sudo tee /etc/udev/rules.d/99-kb-indicator.rules
 sudo udevadm control --reload-rules
 sudo udevadm trigger
 ```
@@ -50,7 +54,9 @@ groups | grep plugdev
 ```
 
 规则默认覆盖 pid.codes 的整个 vendor `0x1209`（`5523`/`5524`/`5525`…）。
-其他厂商的键盘，用 `python3 kb_indicator.py list --udev` 生成对应 VID 的规则再加进去。
+其他厂商的键盘，用 `python3 kb_indicator.py list --udev` 生成对应 VID 的 hidraw 规则。
+
+> Windows / macOS 不需要任何 udev 规则，`hid` 包直接免驱工作。
 
 ### 验证
 
@@ -102,6 +108,10 @@ python3 kb_indicator.py apply --effect breath --color green --speed 64
 
 # 只打印 VIA 数据包，不访问 USB（没有权限时也能看协议）
 python3 kb_indicator.py busy --dry-run
+
+# 指定后端（默认 auto：hidapi 优先，其次 pyusb）
+python3 kb_indicator.py status --backend hidapi
+python3 kb_indicator.py status --backend pyusb
 
 # 持久化到键盘 Data Flash（拔插后仍保持）
 python3 kb_indicator.py done --save
@@ -382,11 +392,10 @@ tail -f /tmp/kb_indicator_plugin.log
 ### 另一台 Linux 机器
 
 ```bash
-# 1. 依赖
-sudo apt install libusb-1.0-0
+# 1. 依赖（hid 为主，pyusb 可选）
 python3 -m pip install -r requirements.txt
 
-# 2. 装 udev 规则（复制整目录后）
+# 2. 如果 hidraw 权限不足，装 hidraw-only 规则（不是 USB 规则）
 sudo ./install_udev.sh
 # 拔插键盘
 
@@ -430,15 +439,13 @@ export KB_INDICATOR_DEVICE=1234:5678
 
 ### Windows / macOS
 
-当前脚本用 pyusb + libusb，主要在 Linux 上验证。
+现在默认走 Python `hid`（hidapi），在 Windows / macOS 上**免驱**：
 
-- **Windows**：libusb 不能直接打开默认 HID 驱动占用的接口。
-  可以用 Zadig 给接口 1（raw HID）装 WinUSB/libusbK 驱动，
-  或者用 WSL + usbipd 把 USB 转发进 Linux 子系统（推荐，udev 规则照用）。
-- **macOS**：一般不需要 udev，`python3 kb_indicator.py status` 能直接跑；
-  如果被系统占用，可能需要 `sudo` 或用 hidraw 方式。
-- 如果需要在 Windows/macOS 原生支持，我可以再加一个
-  `hidapi`（`hid` 包）后端，免驱直接写 raw HID。
+- **Windows**：`pip install hid` 后直接用系统的 HID 驱动，不需要 Zadig，
+  也不需要把接口换成 WinUSB。
+- **macOS**：同样免驱；`python3 kb_indicator.py status` 直接可用。
+- 两个平台都不需要 udev 规则；`python3 kb_indicator.py list` 也能自动发现键盘。
+- 只有在 `--backend pyusb` 回退时才需要 libusb（Windows 上要 Zadig）。
 
 ### 让所有项目都能用（全局插件）
 

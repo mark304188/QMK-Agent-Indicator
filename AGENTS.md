@@ -14,7 +14,7 @@
 | `.opencode/plugins/kb-indicator/tui.ts` | OpenCode TUI 插件：`/indicator` 菜单、选择键盘、写配置 |
 | `.opencode/kb-indicator.json` | 三种/四种状态 + 选中键盘的配置 |
 | `.opencode/kb-indicator.refresh` | TUI 通知服务端“立即恢复真实状态”的信号文件 |
-| `99-ch552-qmk.rules` / `install_udev.sh` | Linux USB 权限 |
+| `99-ch552-qmk.rules` / `install_udev.sh` | Linux hidraw 权限（可选，不是 USB 规则） |
 
 **唯一对外接口**：
 
@@ -149,14 +149,18 @@ Preview 只是“临时改灯”。恢复真实状态靠两步：
 ### Linux（本机）
 
 ```bash
-sudo apt install libusb-1.0-0
-python3 -m pip install -r requirements.txt
-sudo ./install_udev.sh        # 覆盖 pid.codes vendor 0x1209
+python3 -m pip install -r requirements.txt   # hid（主）+ pyusb（可选回退）
+# 仅当 hidraw 权限不足时才需要（这不是 USB 规则）：
+sudo ./install_udev.sh
 # 拔插键盘
 python3 kb_indicator.py list
 ```
 
-其他厂商键盘：`python3 kb_indicator.py list --udev` 生成规则再加。
+其他厂商键盘：`python3 kb_indicator.py list --udev` 生成 hidraw 规则再加。
+
+默认后端是 `hidapi`（Python `hid` 包），直接读写 `/dev/hidraw*`，
+不需要 libusb、不需要 detach 内核驱动，Windows/macOS 也免驱。
+`--backend pyusb` 才用 libusb。
 
 ### 在 OpenCode 里启用
 
@@ -182,15 +186,18 @@ python3 kb_indicator.py list
 |---|---|
 | `KB_INDICATOR_PYTHON` | Python 可执行文件（默认 `python3`） |
 | `KB_INDICATOR_SCRIPT` | `kb_indicator.py` 路径（默认插件相对路径） |
-| `KB_INDICATOR_DEVICE` | 默认设备 `VID:PID` / `BUS:ADDR` |
+| `KB_INDICATOR_DEVICE` | 默认设备 `VID:PID` / `BUS:ADDR` / `/dev/hidrawN` |
+| `KB_INDICATOR_BACKEND` | 传输后端 `auto`（默认，hidapi 优先）/ `hidapi` / `pyusb` |
 | `KB_INDICATOR_OPENCODE` | `opencode` 可执行文件（初始同步用） |
 | `KB_INDICATOR_DEBUG_LOG` | 插件日志路径 |
 
 ### 键盘兼容性
 
-- 识别方式：扫描 `/sys/class/hidraw/*/report_descriptor`，匹配 usage page `0xFF60` / usage `0x61`
-- 自动适配：报告长度 32/64；channel `2`（rgblight）→ `3`（rgb_matrix）回退
+- 识别方式：`hid.enumerate()` 里 `usage_page == 0xFF60 && usage == 0x61`；
+  Linux 上再用 sysfs 补充 bus/address/report_size
+- 自动适配：报告长度 32/64（从 report descriptor 解析）；channel `2`（rgblight）→ `3`（rgb_matrix）回退
 - 效果编号沿用 QMK rgblight 顺序；不同固件可能要改 `EFFECTS` / 用 `apply --effect` 试
+- 后端：`auto`（默认 hidapi，缺失时 pyusb）/ `hidapi` / `pyusb`
 
 ---
 
@@ -226,6 +233,7 @@ python3 kb_indicator.py list --udev          # 生成 udev 规则
 python3 kb_indicator.py status               # 当前灯光
 python3 kb_indicator.py state busy|waiting|done|error
 python3 kb_indicator.py apply --effect knight1 --color blue --speed 128
+python3 kb_indicator.py status --backend hidapi|pyusb  # 指定后端（默认 auto→hidapi）
 python3 kb_indicator.py busy|waiting|error|done|off   # 手动默认值
 python3 kb_indicator.py <cmd> --dry-run      # 只打印 VIA 数据包
 tail -f /tmp/kb_indicator_plugin.log         # 插件日志

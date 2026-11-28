@@ -42,10 +42,18 @@ from typing import Optional
 from urllib.parse import quote
 
 try:
+    import hid as hidapi
+except ImportError:
+    hidapi = None
+
+try:
     import usb.core
     import usb.util
 except ImportError:
-    sys.exit("pyusb is required: python3 -m pip install pyusb")
+    usb = None
+
+if hidapi is None and usb is None:
+    sys.exit("需要 hid 或 pyusb: python3 -m pip install hid pyusb")
 
 # ---------------------------------------------------------------------------
 # Device / protocol constants
@@ -209,15 +217,15 @@ class ViaError(RuntimeError):
 def permission_hint() -> str:
     here = Path(__file__).resolve().parent
     return (
-        "USB 权限不足（Access denied）。\n"
-        "可以先用 `python3 kb_indicator.py list --udev` 生成对应 VID 的规则，"
-        "然后安装并拔插键盘：\n"
+        "hidraw 权限不足（Access denied）。\n"
+        "程序用 hidapi 访问 /dev/hidraw*，不需要 libusb / USB rule。\n"
+        "如果你的系统没有默认放开 hidraw，装这个 hidraw-only 规则并拔插键盘：\n"
         f"  sudo {here / 'install_udev.sh'}\n"
-        "或者手动执行：\n"
-        f"  sudo cp {here / '99-ch552-qmk.rules'} /etc/udev/rules.d/\n"
+        "或者：\n"
+        f"  python3 {here / 'kb_indicator.py'} list --udev | sudo tee /etc/udev/rules.d/99-kb-indicator.rules\n"
         "  sudo udevadm control --reload-rules\n"
         "  sudo udevadm trigger\n"
-        "当前用户还需要在 plugdev 组里（一般 Ubuntu 默认已加入）。"
+        "（当前用户一般需要在 plugdev 组里。）"
     )
 
 
@@ -350,8 +358,8 @@ def parse_hid_report_descriptor(data: bytes) -> tuple[bool, int]:
     return True, report_size
 
 
-def list_via_devices() -> list[dict]:
-    """Discover VIA raw HID keyboards via sysfs (no USB permission needed)."""
+def _sysfs_via_devices() -> list[dict]:
+    """Discover VIA raw HID keyboards via sysfs (Linux, no permission needed)."""
     devices: list[dict] = []
     for hidraw in sorted(glob.glob("/sys/class/hidraw/hidraw*")):
         node = os.path.basename(hidraw)
@@ -400,6 +408,54 @@ def list_via_devices() -> list[dict]:
                 "address": address,
             }
         )
+    return devices
+
+
+def list_via_devices() -> list[dict]:
+    """Discover VIA raw HID keyboards.
+
+    Prefers hidapi (cross-platform, usage page/usage come straight from the
+    HID descriptor) and enriches entries with sysfs data on Linux.
+    """
+    merged: dict[str, dict] = {}
+
+    for device in _sysfs_via_devices():
+        merged[device["hidraw"]] = device
+
+    if hidapi is not None:
+        try:
+            info_list = hidapi.enumerate()
+        except Exception:
+            info_list = []
+        for info in info_list:
+            if info.get("usage_page") != 0xFF60 or info.get("usage") != 0x61:
+                continue
+            path = info.get("path")
+            if isinstance(path, bytes):
+                path = path.decode(errors="replace")
+            if not path:
+                continue
+            existing = merged.get(path)
+            if existing is None:
+                existing = {
+                    "hidraw": path,
+                    "vid": "",
+                    "pid": "",
+                    "manufacturer": "",
+                    "product": "",
+                    "report_size": 32,
+                    "bus": "",
+                    "address": "",
+                }
+                merged[path] = existing
+            existing["vid"] = existing["vid"] or f'{info.get("vendor_id", 0):04x}'
+            existing["pid"] = existing["pid"] or f'{info.get("product_id", 0):04x}'
+            if info.get("manufacturer_string"):
+                existing["manufacturer"] = info["manufacturer_string"]
+            if info.get("product_string"):
+                existing["product"] = info["product_string"]
+
+    devices = sorted(merged.values(), key=lambda item: item["hidraw"])
 
     # Unique display id: VID:PID normally, BUS:ADDR when there are duplicates.
     counts: dict[str, int] = {}
@@ -408,9 +464,10 @@ def list_via_devices() -> list[dict]:
         counts[key] = counts.get(key, 0) + 1
     for item in devices:
         key = f'{item["vid"]}:{item["pid"]}'
-        item["id"] = (
-            f'{item["bus"]}:{item["address"]}' if counts[key] > 1 else key
-        )
+        if counts[key] > 1 and item["bus"] and item["address"]:
+            item["id"] = f'{item["bus"]}:{item["address"]}'
+        else:
+            item["id"] = key
 
     return devices
 
@@ -504,7 +561,79 @@ class RgbState:
         )
 
 
-class ViaKeyboard:
+class _ViaCommands:
+    """VIA RGB commands shared by the hidapi and pyusb transports."""
+
+    raw_size: int
+    channel: int
+
+    def _xfer(self, payload) -> bytes:  # pragma: no cover - overridden
+        raise NotImplementedError
+
+    def protocol_version(self) -> int:
+        r = self._xfer([0x01])
+        return (r[1] << 8) | r[2]
+
+    def _xfer_channel(self, command: int, value_id: int, values: list[int]) -> bytes:
+        """Send a custom-channel command, falling back from rgblight to rgb_matrix."""
+        r = self._xfer([command, self.channel, value_id, *values])
+        if r[0] == 0xFF and self.channel == CHANNEL:
+            self.channel = CHANNEL_RGB_MATRIX
+            r = self._xfer([command, self.channel, value_id, *values])
+        return r
+
+    def get_value(self, value_id: int) -> tuple[int, int]:
+        r = self._xfer_channel(0x08, value_id, [])
+        if r[0] == 0xFF:
+            raise ViaError(f"键盘不支持 RGB value_id {value_id}")
+        return r[3], r[4]
+
+    def set_value(self, value_id: int, *values: int) -> None:
+        r = self._xfer_channel(0x07, value_id, list(values))
+        if r[0] == 0xFF:
+            raise ViaError(f"键盘拒绝 RGB value_id {value_id}")
+
+    def read_state(self) -> RgbState:
+        brightness, _ = self.get_value(VALUE_BRIGHTNESS)
+        effect, _ = self.get_value(VALUE_EFFECT)
+        speed, _ = self.get_value(VALUE_SPEED)
+        hue, sat = self.get_value(VALUE_COLOR)
+        return RgbState(brightness, effect, speed, hue, sat)
+
+    def save(self) -> None:
+        self._xfer([0x09, self.channel, 0])
+
+    def apply(
+        self,
+        *,
+        effect: int,
+        hue: int,
+        sat: int,
+        brightness: int,
+        speed: int,
+        save: bool = False,
+    ) -> None:
+        if not 0 <= brightness <= 255:
+            raise ViaError("brightness 必须在 0-255 之间")
+        if not 0 <= speed <= 255:
+            raise ViaError("speed 必须在 0-255 之间")
+        if not 0 <= sat <= 255:
+            raise ViaError("saturation 必须在 0-255 之间")
+
+        if effect == 0:
+            self.set_value(VALUE_EFFECT, 0)
+        else:
+            self.set_value(VALUE_BRIGHTNESS, brightness)
+            self.set_value(VALUE_SPEED, speed)
+            self.set_value(VALUE_COLOR, hue, sat)
+            # Set the effect last so the animation restarts from phase 0.
+            self.set_value(VALUE_EFFECT, effect)
+
+        if save:
+            self.save()
+
+
+class ViaKeyboard(_ViaCommands):
     def __init__(
         self,
         spec: Optional[str] = None,
@@ -666,72 +795,176 @@ class ViaKeyboard:
 
         raise ViaError(f"USB 通信失败: {last_error}")
 
-    # -- VIA commands ------------------------------------------------------
+    # VIA command methods live in _ViaCommands.
 
-    def protocol_version(self) -> int:
-        r = self._xfer([0x01])
-        return (r[1] << 8) | r[2]
 
-    def _xfer_channel(self, command: int, value_id: int, values: list[int]) -> bytes:
-        """Send a custom-channel command, falling back from rgblight to rgb_matrix."""
-        r = self._xfer([command, self.channel, value_id, *values])
-        if r[0] == 0xFF and self.channel == CHANNEL:
-            if self.dry_run:
-                self.channel = CHANNEL_RGB_MATRIX
-                return self._xfer([command, self.channel, value_id, *values])
-            self.channel = CHANNEL_RGB_MATRIX
-            r = self._xfer([command, self.channel, value_id, *values])
-        return r
+# ---------------------------------------------------------------------------
+# hidapi transport
+# ---------------------------------------------------------------------------
 
-    def get_value(self, value_id: int) -> tuple[int, int]:
-        r = self._xfer_channel(0x08, value_id, [])
-        if r[0] == 0xFF:
-            raise ViaError(f"键盘不支持 RGB value_id {value_id}")
-        return r[3], r[4]
 
-    def set_value(self, value_id: int, *values: int) -> None:
-        r = self._xfer_channel(0x07, value_id, list(values))
-        if r[0] == 0xFF:
-            raise ViaError(f"键盘拒绝 RGB value_id {value_id}")
+class HidKeyboard(_ViaCommands):
+    """VIA keyboard over hidapi (no libusb, no kernel driver detach)."""
 
-    def read_state(self) -> RgbState:
-        brightness, _ = self.get_value(VALUE_BRIGHTNESS)
-        effect, _ = self.get_value(VALUE_EFFECT)
-        speed, _ = self.get_value(VALUE_SPEED)
-        hue, sat = self.get_value(VALUE_COLOR)
-        return RgbState(brightness, effect, speed, hue, sat)
-
-    def save(self) -> None:
-        self._xfer([0x09, self.channel, 0])
-
-    def apply(
+    def __init__(
         self,
+        spec: Optional[str] = None,
         *,
-        effect: int,
-        hue: int,
-        sat: int,
-        brightness: int,
-        speed: int,
-        save: bool = False,
-    ) -> None:
-        if not 0 <= brightness <= 255:
-            raise ViaError("brightness 必须在 0-255 之间")
-        if not 0 <= speed <= 255:
-            raise ViaError("speed 必须在 0-255 之间")
-        if not 0 <= sat <= 255:
-            raise ViaError("saturation 必须在 0-255 之间")
+        timeout: float = 1.0,
+        retries: int = 3,
+        dry_run: bool = False,
+    ):
+        self.spec = spec
+        self.timeout = timeout
+        self.retries = max(1, retries)
+        self.dry_run = dry_run
+        self.dev = None
+        self.device_name = ""
+        self.raw_size = RAW_SIZE
+        self.channel = CHANNEL
 
-        if effect == 0:
-            self.set_value(VALUE_EFFECT, 0)
-        else:
-            self.set_value(VALUE_BRIGHTNESS, brightness)
-            self.set_value(VALUE_SPEED, speed)
-            self.set_value(VALUE_COLOR, hue, sat)
-            # Set the effect last so the animation restarts from phase 0.
-            self.set_value(VALUE_EFFECT, effect)
+        if dry_run:
+            self.device_name = "dry-run"
+            return
+        self._open(spec)
 
-        if save:
-            self.save()
+    def _open(self, spec: Optional[str]) -> None:
+        device = self._resolve_spec(spec)
+        path = device["hidraw"]
+
+        try:
+            self.dev = hidapi.Device(path=path.encode())
+        except Exception as exc:
+            if "denied" in str(exc).lower() or "permission" in str(exc).lower():
+                raise ViaError(permission_hint()) from exc
+            raise ViaError(f"无法打开 {path}: {exc}") from exc
+
+        try:
+            descriptor = self.dev.get_report_descriptor()
+            _is_via, report_size = parse_hid_report_descriptor(bytes(descriptor))
+            if report_size in (32, 64):
+                self.raw_size = report_size
+        except Exception:
+            pass
+
+        name = device.get("product") or device.get("id") or path
+        vid = device.get("vid", "")
+        pid = device.get("pid", "")
+        self.device_name = f"{name} ({vid}:{pid})" if vid and pid else name
+
+    def _resolve_spec(self, spec: Optional[str]) -> dict:
+        devices = list_via_devices()
+        if not spec:
+            if not devices:
+                raise ViaError(
+                    "未发现 VIA raw HID 键盘。请确认设备已连接、固件支持 VIA，"
+                    "或用 `python3 kb_indicator.py list` 查看可用设备。"
+                )
+            return devices[0]
+
+        spec = spec.strip()
+
+        # Direct hidraw path.
+        if spec.startswith("/dev/") or spec.startswith("hidraw"):
+            path = spec if spec.startswith("/") else f"/dev/{spec}"
+            for device in devices:
+                if device["hidraw"] == path:
+                    return device
+            return {
+                "hidraw": path,
+                "vid": "",
+                "pid": "",
+                "product": "",
+                "manufacturer": "",
+            }
+
+        # Match the unique id produced by list_via_devices().
+        for device in devices:
+            if device["id"] == spec:
+                return device
+
+        # Try VID:PID via hidapi enumeration.
+        try:
+            left, right = spec.split(":", 1)
+            vid = int(left, 16)
+            pid = int(right, 16)
+        except ValueError:
+            raise ViaError(f"无法解析设备 {spec!r}（应为 VID:PID、BUS:ADDR 或 /dev/hidrawN）") from None
+
+        for device in devices:
+            if device["vid"] == f"{vid:04x}" and device["pid"] == f"{pid:04x}":
+                return device
+
+        raise ViaError(f"找不到设备 {spec}（可能未连接或权限不足）")
+
+    def _xfer(self, payload: list[int] | bytes) -> bytes:
+        data = bytes(payload).ljust(self.raw_size, b"\x00")[: self.raw_size]
+
+        if self.dry_run:
+            print(f"TX {data.hex(' ')}")
+            return bytes(self.raw_size)
+
+        last_error: Optional[Exception] = None
+        for attempt in range(self.retries):
+            try:
+                # hidapi expects a leading report number; VIA uses report 0.
+                self.dev.write(b"\x00" + data)
+                response = self.dev.read(self.raw_size, int(self.timeout * 1000))
+                if response:
+                    return bytes(response).ljust(self.raw_size, b"\x00")[: self.raw_size]
+                last_error = ViaError("读取超时")
+            except Exception as exc:
+                last_error = exc
+                if "denied" in str(exc).lower() or "permission" in str(exc).lower():
+                    raise ViaError(permission_hint()) from exc
+            if attempt + 1 < self.retries:
+                time.sleep(0.05)
+
+        raise ViaError(f"hidapi 通信失败: {last_error}")
+
+    def close(self) -> None:
+        if self.dev is not None:
+            with contextlib.suppress(Exception):
+                self.dev.close()
+            self.dev = None
+
+    def __enter__(self) -> "HidKeyboard":
+        return self
+
+    def __exit__(self, *_exc) -> None:
+        self.close()
+
+
+def make_keyboard(args: argparse.Namespace):
+    spec = getattr(args, "device", None) or os.environ.get("KB_INDICATOR_DEVICE")
+    if not spec and hasattr(args, "config"):
+        spec = load_device_from_config(getattr(args, "config", None))
+
+    backend = getattr(args, "backend", None) or os.environ.get(
+        "KB_INDICATOR_BACKEND", "auto"
+    )
+    if backend == "auto":
+        backend = "hidapi" if hidapi is not None else "pyusb"
+
+    if backend == "hidapi":
+        if hidapi is None:
+            raise ViaError("未安装 hid 包：python3 -m pip install hid")
+        return HidKeyboard(
+            spec,
+            timeout=args.timeout,
+            retries=args.retries,
+            dry_run=args.dry_run,
+        )
+    if backend == "pyusb":
+        if usb is None:
+            raise ViaError("未安装 pyusb：python3 -m pip install pyusb")
+        return ViaKeyboard(
+            spec,
+            timeout=args.timeout,
+            retries=args.retries,
+            dry_run=args.dry_run,
+        )
+    raise ViaError(f"未知 backend {backend!r}（可选 auto/hidapi/pyusb）")
 
 
 # ---------------------------------------------------------------------------
@@ -992,10 +1225,7 @@ def cmd_list(args: argparse.Namespace) -> int:
             print("[kb] 未发现设备；请先连接键盘再运行。", file=sys.stderr)
             return 1
         for vid in vids:
-            print(
-                f'SUBSYSTEM=="usb", ATTR{{idVendor}}=="{vid}", '
-                'MODE="0660", GROUP="plugdev", TAG+="uaccess"'
-            )
+            # hidapi uses /dev/hidraw*; no libusb / USB node rule needed.
             print(
                 f'KERNEL=="hidraw*", ATTRS{{idVendor}}=="{vid}", '
                 'MODE="0660", GROUP="plugdev", TAG+="uaccess"'
@@ -1072,6 +1302,12 @@ def build_parser() -> argparse.ArgumentParser:
     )
     common.add_argument("--save", action="store_true", help="把当前 RGB 设置写入键盘 Data Flash")
     common.add_argument("--dry-run", action="store_true", help="只打印 VIA 数据包，不访问 USB")
+    common.add_argument(
+        "--backend",
+        choices=["auto", "hidapi", "pyusb"],
+        default=None,
+        help="传输后端（默认 auto：优先 hidapi，其次 pyusb）",
+    )
     common.add_argument("--timeout", type=float, default=1.0, help="USB 超时秒数（默认 1.0）")
     common.add_argument("--retries", type=int, default=3, help="USB 重试次数（默认 3）")
     common.add_argument(
