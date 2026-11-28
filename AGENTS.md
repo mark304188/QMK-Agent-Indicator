@@ -1,6 +1,6 @@
 # AGENTS.md
 
-本文件说明 **OpenCode 键盘状态灯** 这个项目的组件职责、TUI 菜单逻辑和部署方式，
+本文件说明 **QMK-Agent-Indicator** 这个项目的组件职责、TUI 菜单逻辑和部署方式，
 面向要修改、移植或复用到其他 coding agent 的开发者/agent。
 
 ---
@@ -9,17 +9,17 @@
 
 | 文件 | 角色 |
 |---|---|
-| `kb_indicator.py` | 与 agent 无关的本机程序：通过 VIA raw HID 控制键盘 |
-| `.opencode/plugins/kb-indicator/index.ts` | OpenCode 服务端插件：监听事件 → 调 `kb_indicator.py state` |
-| `.opencode/plugins/kb-indicator/tui.ts` | OpenCode TUI 插件：`/indicator` 菜单、选择键盘、写配置 |
-| `.opencode/kb-indicator.json` | 三种/四种状态 + 选中键盘的配置 |
-| `.opencode/kb-indicator.refresh` | TUI 通知服务端“立即恢复真实状态”的信号文件 |
-| `99-ch552-qmk.rules` / `install_udev.sh` | Linux hidraw 权限（可选，不是 USB 规则） |
+| `qmk_agent_indicator.py` | 与 agent 无关的本机程序：通过 VIA raw HID 控制键盘 |
+| `.opencode/plugins/qmk-agent-indicator/index.ts` | OpenCode 服务端插件：监听事件 → 调 `qmk_agent_indicator.py state` |
+| `.opencode/plugins/qmk-agent-indicator/tui.ts` | OpenCode TUI 插件：`/indicator` 菜单、选择键盘、写配置 |
+| `.opencode/qmk-agent-indicator.json` | 三种/四种状态 + 选中键盘的配置 |
+| `.opencode/qmk-agent-indicator.refresh` | TUI 通知服务端“立即恢复真实状态”的信号文件 |
+| `99-qmk-agent-indicator.rules` / `install_udev.sh` | Linux hidraw 权限（可选，不是 USB 规则） |
 
 **唯一对外接口**：
 
 ```bash
-python3 kb_indicator.py state busy|waiting|done|error
+python3 qmk_agent_indicator.py state busy|waiting|done|error
 ```
 
 任何 agent 只要能执行命令 / hook，都能复用它。
@@ -30,8 +30,8 @@ python3 kb_indicator.py state busy|waiting|done|error
 
 ### 命令
 
-- 命令 id：`kb-indicator.configure`
-- 命令面板标题：`Keyboard indicator: configure`
+- 命令 id：`qmk-agent-indicator.configure`
+- 命令面板标题：`QMK-Agent-Indicator: configure`
 - 斜杠命令：**`/indicator`**（`/kb` 已废弃，不要再加回去）
 
 ### 主菜单
@@ -72,7 +72,7 @@ requestRefresh(directory)  # 通知服务端恢复真实状态
 
 点击 `Keyboard` 后：
 
-1. 运行 `python3 kb_indicator.py list --json` 拿到设备列表
+1. 运行 `python3 qmk_agent_indicator.py list --json` 拿到设备列表
 2. select 选项 = `Auto-detect` + 每个 `product (id)`
 3. 选中后写 `config.device`；选 Auto-detect 则删除该字段
 
@@ -85,8 +85,8 @@ requestRefresh(directory)  # 通知服务端恢复真实状态
 
 Preview 只是“临时改灯”。恢复真实状态靠两步：
 
-1. TUI 写 `.opencode/kb-indicator.refresh`（`requestRefresh`）
-2. 服务端插件 `fs.watch` `.opencode/`，看到 `kb-indicator.json` 或 `kb-indicator.refresh`
+1. TUI 写 `.opencode/qmk-agent-indicator.refresh`（`requestRefresh`）
+2. 服务端插件 `fs.watch` `.opencode/`，看到 `qmk-agent-indicator.json` 或 `qmk-agent-indicator.refresh`
    变化就 `request(desiredState(), true)`，重新按当前会话状态切灯
 
 因此改菜单后**不要让键盘停在预览状态**；预览结束必须触发 refresh。
@@ -115,13 +115,13 @@ Preview 只是“临时改灯”。恢复真实状态靠两步：
 - `refresh()` 带 force：外部（TUI/手动）改过灯后，下个事件或 refresh 信号会自纠
 - 每次状态变化执行：`python3 <SCRIPT> state <name>`（走配置文件里的 device）
 
-日志：`/tmp/kb_indicator_plugin.log`（`KB_INDICATOR_DEBUG_LOG` 可改）
+日志：`/tmp/qmk_agent_indicator_plugin.log`（`QMK_AGENT_INDICATOR_DEBUG_LOG` 可改）
 
 ---
 
 ## 4. 配置与刷新协议
 
-`.opencode/kb-indicator.json`：
+`.opencode/qmk-agent-indicator.json`：
 
 ```json
 {
@@ -138,7 +138,7 @@ Preview 只是“临时改灯”。恢复真实状态靠两步：
 
 - `device`：可选，`VID:PID` 或 `BUS:ADDR`；不填 = 自动检测第一个 VIA 键盘
 - `states`：每条含 `effect/hue/sat/brightness/speed`，范围 0-255
-- `kb-indicator.refresh`：内容随意（时间戳），存在或变更即触发刷新
+- `qmk-agent-indicator.refresh`：内容随意（时间戳），存在或变更即触发刷新
 
 若要在别的 agent 复用，保持这个文件格式不变，适配层只负责产生它。
 
@@ -164,10 +164,10 @@ python3 -m pip install -r requirements.txt   # 按平台标记自动选 hid / hi
 # 仅当 hidraw 权限不足时才需要（这不是 USB 规则）：
 sudo ./install_udev.sh
 # 拔插键盘
-python3 kb_indicator.py list
+python3 qmk_agent_indicator.py list
 ```
 
-其他厂商键盘：`python3 kb_indicator.py list --udev` 生成 hidraw 规则再加。
+其他厂商键盘：`python3 qmk_agent_indicator.py list --udev` 生成 hidraw 规则再加。
 
 后端说明：
 
@@ -178,32 +178,32 @@ python3 kb_indicator.py list
 
 ### 在 OpenCode 里启用
 
-- 项目级：插件放 `.opencode/plugins/kb-indicator/`，自动加载
+- 项目级：插件放 `.opencode/plugins/qmk-agent-indicator/`，自动加载
 - 全局：
 
   ```bash
-  cp -r .opencode/plugins/kb-indicator ~/.config/opencode/local-plugins/
+  cp -r .opencode/plugins/qmk-agent-indicator ~/.config/opencode/local-plugins/
   ```
 
   `~/.config/opencode/opencode.jsonc`：
 
   ```jsonc
-  { "plugins": ["~/.config/opencode/local-plugins/kb-indicator"] }
+  { "plugins": ["~/.config/opencode/local-plugins/qmk-agent-indicator"] }
   ```
 
-  并设 `KB_INDICATOR_SCRIPT=/path/to/kb_indicator.py`
+  并设 `QMK_AGENT_INDICATOR_SCRIPT=/path/to/qmk_agent_indicator.py`
 - 改完插件用 `/reload` 或 `opencode service restart`
 
 ### 环境变量
 
 | 变量 | 作用 |
 |---|---|
-| `KB_INDICATOR_PYTHON` | Python 可执行文件（默认 `python3`） |
-| `KB_INDICATOR_SCRIPT` | `kb_indicator.py` 路径（默认插件相对路径） |
-| `KB_INDICATOR_DEVICE` | 默认设备 `VID:PID` / `BUS:ADDR` / `/dev/hidrawN` |
-| `KB_INDICATOR_BACKEND` | 传输后端 `auto`（默认，hidapi 优先）/ `hidapi` / `pyusb` |
-| `KB_INDICATOR_OPENCODE` | `opencode` 可执行文件（初始同步用） |
-| `KB_INDICATOR_DEBUG_LOG` | 插件日志路径 |
+| `QMK_AGENT_INDICATOR_PYTHON` | Python 可执行文件（默认 `python3`） |
+| `QMK_AGENT_INDICATOR_SCRIPT` | `qmk_agent_indicator.py` 路径（默认插件相对路径） |
+| `QMK_AGENT_INDICATOR_DEVICE` | 默认设备 `VID:PID` / `BUS:ADDR` / `/dev/hidrawN` |
+| `QMK_AGENT_INDICATOR_BACKEND` | 传输后端 `auto`（默认，hidapi 优先）/ `hidapi` / `pyusb` |
+| `QMK_AGENT_INDICATOR_OPENCODE` | `opencode` 可执行文件（初始同步用） |
+| `QMK_AGENT_INDICATOR_DEBUG_LOG` | 插件日志路径 |
 
 ### 键盘兼容性
 
@@ -226,7 +226,7 @@ python3 kb_indicator.py list
 核心思想：**键盘端不动，只写一个薄适配层**。
 
 ```text
-agent 事件/状态  ──映射──▶  python3 kb_indicator.py state <busy|waiting|done|error>
+agent 事件/状态  ──映射──▶  python3 qmk_agent_indicator.py state <busy|waiting|done|error>
 ```
 
 移植清单：
@@ -237,9 +237,9 @@ agent 事件/状态  ──映射──▶  python3 kb_indicator.py state <busy|
 4. API 错误 / retry → `state error`；恢复 → `state busy`
 5. 任务结束 → `state done`
 6. 若该 agent 有 TUI/配置界面，照抄 `tui.ts` 的菜单逻辑，只改“设备列表 + 写配置 + refresh”
-7. 没有 TUI 就跳过，直接编辑 `.opencode/kb-indicator.json` 或传 `--device`
+7. 没有 TUI 就跳过，直接编辑 `.opencode/qmk-agent-indicator.json` 或传 `--device`
 
-`kb_indicator.py watch`（轮询 OpenCode `/api/session/active`、`/api/form`、
+`qmk_agent_indicator.py watch`（轮询 OpenCode `/api/session/active`、`/api/form`、
 `/api/permission/request`、`/api/mcp`）只适用于 OpenCode；其他 agent 建议用事件/hook。
 
 ---
@@ -247,21 +247,21 @@ agent 事件/状态  ──映射──▶  python3 kb_indicator.py state <busy|
 ## 7. 常用命令
 
 ```bash
-python3 kb_indicator.py list                 # 兼容键盘
-python3 kb_indicator.py list --json          # TUI 用
-python3 kb_indicator.py list --udev          # 生成 udev 规则
-python3 kb_indicator.py status               # 当前灯光
-python3 kb_indicator.py state busy|waiting|done|error
-python3 kb_indicator.py apply --effect knight1 --color blue --speed 128
-python3 kb_indicator.py status --backend hidapi|pyusb  # 指定后端（默认 auto→hidapi）
-python3 kb_indicator.py busy|waiting|error|done|off   # 手动默认值
-python3 kb_indicator.py <cmd> --dry-run      # 只打印 VIA 数据包
-tail -f /tmp/kb_indicator_plugin.log         # 插件日志
+python3 qmk_agent_indicator.py list                 # 兼容键盘
+python3 qmk_agent_indicator.py list --json          # TUI 用
+python3 qmk_agent_indicator.py list --udev          # 生成 udev 规则
+python3 qmk_agent_indicator.py status               # 当前灯光
+python3 qmk_agent_indicator.py state busy|waiting|done|error
+python3 qmk_agent_indicator.py apply --effect knight1 --color blue --speed 128
+python3 qmk_agent_indicator.py status --backend hidapi|pyusb  # 指定后端（默认 auto→hidapi）
+python3 qmk_agent_indicator.py busy|waiting|error|done|off   # 手动默认值
+python3 qmk_agent_indicator.py <cmd> --dry-run      # 只打印 VIA 数据包
+tail -f /tmp/qmk_agent_indicator_plugin.log         # 插件日志
 ```
 
 排错顺序：
 
-1. `python3 kb_indicator.py list` 有没有识别到设备
-2. `python3 kb_indicator.py status` 是否权限/通信正常
-3. 看 `/tmp/kb_indicator_plugin.log` 有没有 `event ...` → `run ...`
+1. `python3 qmk_agent_indicator.py list` 有没有识别到设备
+2. `python3 qmk_agent_indicator.py status` 是否权限/通信正常
+3. 看 `/tmp/qmk_agent_indicator_plugin.log` 有没有 `event ...` → `run ...`
 4. 确认 TUI 菜单里 **Keyboard** 选的是正确设备

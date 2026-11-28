@@ -4,4 +4,4 @@ __pycache__/
 venv/
 .env
 .DS_Store
-.opencode/kb-indicator.refresh
+.opencode/qmk-agent-indicator.refresh

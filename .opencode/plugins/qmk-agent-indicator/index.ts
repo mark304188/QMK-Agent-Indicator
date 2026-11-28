@@ -5,12 +5,12 @@ import { join } from "node:path"
 import { fileURLToPath } from "node:url"
 
 /**
- * OpenCode -> CH552 QMK indicator.
+ * QMK-Agent-Indicator: OpenCode -> keyboard state light.
  *
- * The actual USB/VIA work lives in kb_indicator.py. This plugin only maps
+ * The actual USB/VIA work lives in qmk_agent_indicator.py. This plugin only maps
  * OpenCode session execution events to:
  *
- *   any session running -> kb_indicator.py error/waiting/busy/done
+ *   any session running -> qmk_agent_indicator.py error/waiting/busy/done
  *
  *   error   -> red breathing    (model retry / step failure / MCP failure)
  *   waiting -> orange breathing (permission prompt or question form)
@@ -26,10 +26,10 @@ import { fileURLToPath } from "node:url"
 
 type IndicatorState = "error" | "waiting" | "busy" | "done"
 
-const PYTHON = process.env.KB_INDICATOR_PYTHON ?? "python3"
+const PYTHON = process.env.QMK_AGENT_INDICATOR_PYTHON ?? "python3"
 const SCRIPT =
-  process.env.KB_INDICATOR_SCRIPT ??
-  fileURLToPath(new URL("../../../kb_indicator.py", import.meta.url))
+  process.env.QMK_AGENT_INDICATOR_SCRIPT ??
+  fileURLToPath(new URL("../../../qmk_agent_indicator.py", import.meta.url))
 
 const activeSessions = new Set<string>()
 
@@ -49,7 +49,7 @@ const ERROR_TTL_MS = 30_000
 function debug(message: string): void {
   try {
     appendFileSync(
-      process.env.KB_INDICATOR_DEBUG_LOG ?? "/tmp/kb_indicator_plugin.log",
+      process.env.QMK_AGENT_INDICATOR_DEBUG_LOG ?? "/tmp/qmk_agent_indicator_plugin.log",
       `${new Date().toISOString()} ${message}\n`,
     )
   } catch {
@@ -68,10 +68,10 @@ function runPython(state: IndicatorState): Promise<void> {
   return new Promise((resolve) => {
     const child = spawn(PYTHON, [SCRIPT, "state", state], {
       stdio: "ignore",
-      env: { ...process.env, KB_INDICATOR_PLUGIN: "1" },
+      env: { ...process.env, QMK_AGENT_INDICATOR_PLUGIN: "1" },
     })
     child.once("error", (error) => {
-      console.error("[kb-indicator] failed to run", PYTHON, SCRIPT, error)
+      console.error("[qmk-agent-indicator] failed to run", PYTHON, SCRIPT, error)
       debug(`spawn error ${String(error)}`)
       resolve()
     })
@@ -148,7 +148,7 @@ function withLocation(path: string, directory?: string): string {
 }
 
 function execOpenCodeJson(path: string, directory?: string): Promise<any> {
-  const opencode = process.env.KB_INDICATOR_OPENCODE ?? "opencode"
+  const opencode = process.env.QMK_AGENT_INDICATOR_OPENCODE ?? "opencode"
   return new Promise((resolve) => {
     execFile(
       opencode,
@@ -238,9 +238,9 @@ async function pump(): Promise<void> {
 }
 
 export default Plugin.define({
-  id: "kb-indicator",
+  id: "qmk-agent-indicator",
   async setup(ctx) {
-    console.log("[kb-indicator] loaded; script =", SCRIPT)
+    console.log("[qmk-agent-indicator] loaded; script =", SCRIPT)
     debug(`setup start script=${SCRIPT}`)
 
     // If the plugin is reloaded while a session is already running, recover
@@ -265,7 +265,7 @@ export default Plugin.define({
       if (before !== after) refresh()
     }, 5000)
 
-    // The TUI writes the config and touches kb-indicator.refresh after a
+    // The TUI writes the config and touches qmk-agent-indicator.refresh after a
     // preview. Watch that directory so the real state is restored at once.
     const directory = ctx?.location?.directory ?? process.cwd()
     const stateDir = join(directory, ".opencode")
@@ -273,7 +273,7 @@ export default Plugin.define({
     try {
       mkdirSync(stateDir, { recursive: true })
       watcher = watch(stateDir, (_event, filename) => {
-        if (filename === "kb-indicator.json" || filename === "kb-indicator.refresh") {
+        if (filename === "qmk-agent-indicator.json" || filename === "qmk-agent-indicator.refresh") {
           debug(`config changed: ${filename}`)
           request(desiredState(), true)
         }
@@ -392,7 +392,7 @@ export default Plugin.define({
       } catch (error) {
         debug(`event stream error ${String(error)}`)
         if (!controller.signal.aborted) {
-          console.error("[kb-indicator] event stream error", error)
+          console.error("[qmk-agent-indicator] event stream error", error)
         }
       }
     })()

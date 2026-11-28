@@ -5,16 +5,16 @@ import { dirname, join } from "node:path"
 import { fileURLToPath } from "node:url"
 
 /**
- * TUI settings for the keyboard indicator.
+ * TUI settings for QMK-Agent-Indicator.
  *
  * The server part of this plugin applies the three states. This part only
- * writes .opencode/kb-indicator.json, so the TUI and server always read the
+ * writes .opencode/qmk-agent-indicator.json, so the TUI and server always read the
  * same settings.
  *
- * Open the palette and run "Keyboard indicator: configure", or use /indicator.
+ * Open the palette and run "QMK-Agent-Indicator: configure", or use /indicator.
  *
  * The menu also lists compatible VIA raw HID keyboards and stores the
- * selected one in .opencode/kb-indicator.json as "device".
+ * selected one in .opencode/qmk-agent-indicator.json as "device".
  */
 
 type StateName = "busy" | "waiting" | "done" | "error"
@@ -56,10 +56,10 @@ const STATE_LABELS: Record<StateName, string> = {
   error: "Error",
 }
 
-const PYTHON = process.env.KB_INDICATOR_PYTHON ?? "python3"
+const PYTHON = process.env.QMK_AGENT_INDICATOR_PYTHON ?? "python3"
 const SCRIPT =
-  process.env.KB_INDICATOR_SCRIPT ??
-  fileURLToPath(new URL("../../../kb_indicator.py", import.meta.url))
+  process.env.QMK_AGENT_INDICATOR_SCRIPT ??
+  fileURLToPath(new URL("../../../qmk_agent_indicator.py", import.meta.url))
 
 const DEFAULT_CONFIG: Config = {
   version: 1,
@@ -123,7 +123,7 @@ function clone<T>(value: T): T {
 }
 
 function configPath(directory: string): string {
-  return join(directory, ".opencode", "kb-indicator.json")
+  return join(directory, ".opencode", "qmk-agent-indicator.json")
 }
 
 function readConfig(directory: string): Config {
@@ -157,7 +157,7 @@ function writeConfig(directory: string, config: Config): string {
 }
 
 function requestRefresh(directory: string): void {
-  const path = join(directory, ".opencode", "kb-indicator.refresh")
+  const path = join(directory, ".opencode", "qmk-agent-indicator.refresh")
   mkdirSync(dirname(path), { recursive: true })
   writeFileSync(path, `${Date.now()}\n`, "utf8")
 }
@@ -241,7 +241,7 @@ async function configureState(
     const parsed = Number.parseInt(input.trim(), 10)
     if (!Number.isInteger(parsed) || parsed < 0 || parsed > 255) {
       context.ui.toast.show({
-        title: "Keyboard indicator",
+        title: "QMK-Agent-Indicator",
         message: "Hue must be an integer from 0 to 255",
         variant: "error",
       })
@@ -272,7 +272,7 @@ async function configureState(
   const path = writeConfig(directory, config)
 
   context.ui.toast.show({
-    title: "Keyboard indicator",
+    title: "QMK-Agent-Indicator",
     message: `${label} saved to ${path}`,
     variant: "success",
   })
@@ -293,7 +293,7 @@ async function configureKeyboard(
 
   if (devices.length === 0) {
     context.ui.toast.show({
-      title: "Keyboard indicator",
+      title: "QMK-Agent-Indicator",
       message: "未发现 VIA raw HID 键盘（usage page 0xFF60 / usage 0x61）",
       variant: "error",
     })
@@ -330,7 +330,7 @@ async function configureKeyboard(
 
   writeConfig(directory, config)
   context.ui.toast.show({
-    title: "Keyboard indicator",
+    title: "QMK-Agent-Indicator",
     message: chosen ? `Keyboard set to ${chosen}` : "Keyboard set to auto-detect",
     variant: "success",
   })
@@ -342,7 +342,7 @@ async function configure(context: any, directory: string): Promise<void> {
   const choice = await context.ui.dialog.select<
     StateName | "keyboard" | "preview" | "reset"
   >({
-    title: "Keyboard indicator",
+    title: "QMK-Agent-Indicator",
     options: [
       {
         title: "Working",
@@ -394,7 +394,7 @@ async function configure(context: any, directory: string): Promise<void> {
     if (config.device) defaults.device = config.device
     writeConfig(directory, defaults)
     context.ui.toast.show({
-      title: "Keyboard indicator",
+      title: "QMK-Agent-Indicator",
       message: "Defaults restored",
       variant: "success",
     })
@@ -415,16 +415,16 @@ async function configure(context: any, directory: string): Promise<void> {
 }
 
 export default Plugin.define({
-  id: "kb-indicator.tui",
+  id: "qmk-agent-indicator.tui",
   async setup(context) {
     context.keymap.layer(() => ({
       mode: "global",
       priority: 10,
       commands: [
         {
-          id: "kb-indicator.configure",
-          title: "Keyboard indicator: configure",
-          group: "Keyboard indicator",
+          id: "qmk-agent-indicator.configure",
+          title: "QMK-Agent-Indicator: configure",
+          group: "QMK-Agent-Indicator",
           palette: true,
           slash: { name: "indicator" },
           suggested: true,

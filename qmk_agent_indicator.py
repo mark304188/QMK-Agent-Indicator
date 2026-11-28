@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
-"""OpenCode status indicator for CH552 QMK/VIA keyboards.
+"""QMK-Agent-Indicator: OpenCode status indicator for QMK/VIA keyboards.
 
-The firmware used here is:
+The verified firmware is:
     https://github.com/mark304188/ch552-qmk
 
 It speaks the QMK/VIA raw-HID protocol (usage page 0xFF60 / usage 0x61),
@@ -13,14 +13,14 @@ Default states:
     done    -> Breathing (effect 2), green  (hue 85), all LEDs
 
 Examples:
-    python3 kb_indicator.py busy
-    python3 kb_indicator.py waiting
-    python3 kb_indicator.py done
-    python3 kb_indicator.py status
-    python3 kb_indicator.py off
-    python3 kb_indicator.py demo
-    python3 kb_indicator.py watch
-    python3 kb_indicator.py apply --effect knight1 --color blue
+    python3 qmk_agent_indicator.py busy
+    python3 qmk_agent_indicator.py waiting
+    python3 qmk_agent_indicator.py done
+    python3 qmk_agent_indicator.py status
+    python3 qmk_agent_indicator.py off
+    python3 qmk_agent_indicator.py demo
+    python3 qmk_agent_indicator.py watch
+    python3 qmk_agent_indicator.py apply --effect knight1 --color blue
 """
 
 from __future__ import annotations
@@ -195,7 +195,7 @@ WAITING_SPEED = 64   # ~3 s breathing cycle
 DONE_SPEED = 64      # ~3 s breathing cycle
 
 # Defaults used by the TUI-configurable "state" command. The TUI writes the
-# same shape to .opencode/kb-indicator.json.
+# same shape to .opencode/qmk-agent-indicator.json.
 DEFAULT_STATES = {
     "busy": {
         "effect": 20,
@@ -227,7 +227,7 @@ DEFAULT_STATES = {
     },
 }
 
-CONFIG_PATH = Path(__file__).resolve().parent / ".opencode" / "kb-indicator.json"
+CONFIG_PATH = Path(__file__).resolve().parent / ".opencode" / "qmk-agent-indicator.json"
 
 
 # ---------------------------------------------------------------------------
@@ -246,7 +246,7 @@ def permission_hint() -> str:
         "如果你的系统没有默认放开 hidraw，装这个 hidraw-only 规则并拔插键盘：\n"
         f"  sudo {here / 'install_udev.sh'}\n"
         "或者：\n"
-        f"  python3 {here / 'kb_indicator.py'} list --udev | sudo tee /etc/udev/rules.d/99-kb-indicator.rules\n"
+        f"  python3 {here / 'qmk_agent_indicator.py'} list --udev | sudo tee /etc/udev/rules.d/99-qmk-agent-indicator.rules\n"
         "  sudo udevadm control --reload-rules\n"
         "  sudo udevadm trigger\n"
         "（当前用户一般需要在 plugdev 组里。）"
@@ -291,9 +291,9 @@ def parse_effect(value: str | int) -> int:
 
 def plugin_log(message: str) -> None:
     """Small troubleshooting log when the OpenCode plugin invokes us."""
-    if not os.environ.get("KB_INDICATOR_PLUGIN"):
+    if not os.environ.get("QMK_AGENT_INDICATOR_PLUGIN"):
         return
-    path = os.environ.get("KB_INDICATOR_PLUGIN_LOG", "/tmp/kb_indicator_plugin.log")
+    path = os.environ.get("QMK_AGENT_INDICATOR_PLUGIN_LOG", "/tmp/qmk_agent_indicator_plugin.log")
     try:
         with open(path, "a", encoding="utf-8") as handle:
             handle.write(f"{time.strftime('%Y-%m-%d %H:%M:%S')} pid={os.getpid()} {message}\n")
@@ -635,7 +635,7 @@ def device_lock(timeout: float):
         return
 
     lock_dir = Path(os.environ.get("XDG_RUNTIME_DIR") or tempfile.gettempdir())
-    lock_path = lock_dir / "kb_indicator.lock"
+    lock_path = lock_dir / "qmk_agent_indicator.lock"
     lock_path.parent.mkdir(parents=True, exist_ok=True)
     lock_file = open(lock_path, "a+")
     try:
@@ -646,7 +646,7 @@ def device_lock(timeout: float):
                 break
             except BlockingIOError:
                 if time.monotonic() >= deadline:
-                    raise ViaError("另一个 kb_indicator 实例正在占用键盘") from None
+                    raise ViaError("另一个 qmk_agent_indicator 实例正在占用键盘") from None
                 time.sleep(0.05)
         yield
     finally:
@@ -781,7 +781,7 @@ class ViaKeyboard(_ViaCommands):
             if not found:
                 raise ViaError(
                     "未发现 VIA raw HID 键盘。请确认设备已连接、固件支持 VIA，"
-                    "或用 `python3 kb_indicator.py list` 查看可用设备。"
+                    "或用 `python3 qmk_agent_indicator.py list` 查看可用设备。"
                 )
             spec = found[0]["id"]
 
@@ -973,7 +973,7 @@ class HidKeyboard(_ViaCommands):
             if not devices:
                 raise ViaError(
                     "未发现 VIA raw HID 键盘。请确认设备已连接、固件支持 VIA，"
-                    "或运行 `python3 kb_indicator.py list --all` 查看系统 HID 设备。"
+                    "或运行 `python3 qmk_agent_indicator.py list --all` 查看系统 HID 设备。"
                 )
             return devices[0]
 
@@ -1028,7 +1028,7 @@ class HidKeyboard(_ViaCommands):
 
         raise ViaError(
             f"找不到设备 {spec}（可能未连接、固件不支持 VIA，或权限不足）。"
-            "可用 `python3 kb_indicator.py list --all` 查看系统 HID 设备。"
+            "可用 `python3 qmk_agent_indicator.py list --all` 查看系统 HID 设备。"
         )
 
     def _xfer(self, payload: list[int] | bytes) -> bytes:
@@ -1070,12 +1070,12 @@ class HidKeyboard(_ViaCommands):
 
 
 def make_keyboard(args: argparse.Namespace):
-    spec = getattr(args, "device", None) or os.environ.get("KB_INDICATOR_DEVICE")
+    spec = getattr(args, "device", None) or os.environ.get("QMK_AGENT_INDICATOR_DEVICE")
     if not spec and hasattr(args, "config"):
         spec = load_device_from_config(getattr(args, "config", None))
 
     backend = getattr(args, "backend", None) or os.environ.get(
-        "KB_INDICATOR_BACKEND", "auto"
+        "QMK_AGENT_INDICATOR_BACKEND", "auto"
     )
     if backend == "auto":
         backend = "hidapi" if hidapi is not None else "pyusb"
@@ -1126,7 +1126,7 @@ def apply_state(
             )
             if args.verbose and not args.dry_run:
                 state = kb.read_state()
-                print(f"[kb] {state.describe()}")
+                print(f"[qmk] {state.describe()}")
 
 
 def apply_busy(args: argparse.Namespace) -> None:
@@ -1141,7 +1141,7 @@ def apply_busy(args: argparse.Namespace) -> None:
         speed=speed,
     )
     print(
-        f"[kb] busy: knight1 / {hue_name(hue)} "
+        f"[qmk] busy: knight1 / {hue_name(hue)} "
         f"(effect={EFFECTS['knight1']}, speed={speed})"
     )
 
@@ -1158,7 +1158,7 @@ def apply_waiting(args: argparse.Namespace) -> None:
         speed=speed,
     )
     print(
-        f"[kb] waiting: breath / {hue_name(hue)} "
+        f"[qmk] waiting: breath / {hue_name(hue)} "
         f"(effect={EFFECTS['breath']}, speed={speed})"
     )
 
@@ -1175,7 +1175,7 @@ def apply_error(args: argparse.Namespace) -> None:
         speed=speed,
     )
     print(
-        f"[kb] error: breath / {hue_name(hue)} "
+        f"[qmk] error: breath / {hue_name(hue)} "
         f"(effect={EFFECTS['breath']}, speed={speed})"
     )
 
@@ -1192,7 +1192,7 @@ def apply_done(args: argparse.Namespace) -> None:
         speed=speed,
     )
     print(
-        f"[kb] done: breath / {hue_name(hue)} "
+        f"[qmk] done: breath / {hue_name(hue)} "
         f"(effect={EFFECTS['breath']}, speed={speed})"
     )
 
@@ -1206,7 +1206,7 @@ def apply_off(args: argparse.Namespace) -> None:
         brightness=0,
         speed=0,
     )
-    print("[kb] off")
+    print("[qmk] off")
 
 
 def apply_state_name(args: argparse.Namespace, name: str) -> None:
@@ -1221,7 +1221,7 @@ def apply_state_name(args: argparse.Namespace, name: str) -> None:
         speed=cfg["speed"],
     )
     print(
-        f"[kb] state {name}: {effect_name(cfg['effect'])} / "
+        f"[qmk] state {name}: {effect_name(cfg['effect'])} / "
         f"{hue_name(cfg['hue'])} (effect={cfg['effect']}, hue={cfg['hue']}, "
         f"sat={cfg['sat']}, brightness={cfg['brightness']}, speed={cfg['speed']})"
     )
@@ -1285,7 +1285,7 @@ def cmd_watch(args: argparse.Namespace) -> int:
     opencode = args.opencode or shutil.which("opencode") or "opencode"
     directory = args.directory or os.getcwd()
     print(
-        f"[kb] watching OpenCode ({opencode}, {directory}); Ctrl-C to stop",
+        f"[qmk] watching OpenCode ({opencode}, {directory}); Ctrl-C to stop",
         flush=True,
     )
     last_state: Optional[str] = None
@@ -1298,7 +1298,7 @@ def cmd_watch(args: argparse.Namespace) -> int:
             waiting = opencode_has_pending_prompt(opencode, directory)
             mcp_error = opencode_has_mcp_error(opencode, directory)
         except Exception as exc:
-            print(f"[kb] 读取 OpenCode 状态失败: {exc}", file=sys.stderr, flush=True)
+            print(f"[qmk] 读取 OpenCode 状态失败: {exc}", file=sys.stderr, flush=True)
             time.sleep(args.interval)
             continue
 
@@ -1320,7 +1320,7 @@ def cmd_watch(args: argparse.Namespace) -> int:
             except ViaError as exc:
                 now = time.monotonic()
                 if now - last_error_at >= 5.0:
-                    print(f"[kb] 切换灯光失败: {exc}", file=sys.stderr, flush=True)
+                    print(f"[qmk] 切换灯光失败: {exc}", file=sys.stderr, flush=True)
                     last_error_at = now
 
         first = False
@@ -1337,7 +1337,7 @@ def cmd_demo(args: argparse.Namespace) -> int:
 def cmd_list(args: argparse.Namespace) -> int:
     if args.all:
         if hidapi is None:
-            print("[kb] 无法导入 hid 包：", file=sys.stderr)
+            print("[qmk] 无法导入 hid 包：", file=sys.stderr)
             print(import_error_text(), file=sys.stderr)
             return 1
         for info in hidapi.enumerate():
@@ -1363,7 +1363,7 @@ def cmd_list(args: argparse.Namespace) -> int:
     if args.udev:
         vids = sorted({device["vid"] for device in devices if device["vid"]})
         if not vids:
-            print("[kb] 未发现设备；请先连接键盘再运行。", file=sys.stderr)
+            print("[qmk] 未发现设备；请先连接键盘再运行。", file=sys.stderr)
             return 1
         for vid in vids:
             # hidapi uses /dev/hidraw*; no libusb / USB node rule needed.
@@ -1374,10 +1374,10 @@ def cmd_list(args: argparse.Namespace) -> int:
         return 0
 
     if not devices:
-        print("[kb] 未发现 VIA raw HID 键盘（usage page 0xFF60 / usage 0x61）")
-        print("[kb] 运行 `python3 kb_indicator.py list --all` 查看系统 HID 设备。")
+        print("[qmk] 未发现 VIA raw HID 键盘（usage page 0xFF60 / usage 0x61）")
+        print("[qmk] 运行 `python3 qmk_agent_indicator.py list --all` 查看系统 HID 设备。")
         if hidapi is None:
-            print("[kb] 提示：无法导入 hid 包：")
+            print("[qmk] 提示：无法导入 hid 包：")
             print(import_error_text())
         return 1
 
@@ -1386,7 +1386,7 @@ def cmd_list(args: argparse.Namespace) -> int:
             part for part in (device["manufacturer"], device["product"]) if part
         )
         print(
-            f'[kb] {device["id"]:>9}  {name}  '
+            f'[qmk] {device["id"]:>9}  {name}  '
             f'report={device["report_size"]}B  '
             f'{device["hidraw"]}  bus={device["bus"]} addr={device["address"]}'
         )
@@ -1398,10 +1398,10 @@ def cmd_status(args: argparse.Namespace) -> int:
         with make_keyboard(args) as kb:
             if not args.dry_run:
                 version = kb.protocol_version()
-                print(f"[kb] device: {kb.device_name}")
-                print(f"[kb] VIA protocol: 0x{version:04x}")
+                print(f"[qmk] device: {kb.device_name}")
+                print(f"[qmk] VIA protocol: 0x{version:04x}")
             state = kb.read_state()
-            print(f"[kb] {state.describe()}")
+            print(f"[qmk] {state.describe()}")
     return 0
 
 
@@ -1417,7 +1417,7 @@ def cmd_apply(args: argparse.Namespace) -> int:
         speed=args.speed,
     )
     print(
-        f"[kb] apply: {effect_name(effect)} / {hue_name(hue)} "
+        f"[qmk] apply: {effect_name(effect)} / {hue_name(hue)} "
         f"(effect={effect}, hue={hue}, sat={args.sat}, "
         f"brightness={args.brightness}, speed={args.speed})"
     )
@@ -1461,7 +1461,7 @@ def build_parser() -> argparse.ArgumentParser:
     common.add_argument("--verbose", "-v", action="store_true")
 
     parser = argparse.ArgumentParser(
-        description="OpenCode 状态指示灯（CH552 QMK / VIA raw HID）",
+        description="QMK-Agent-Indicator：OpenCode 状态指示灯（VIA raw HID）",
         formatter_class=argparse.RawDescriptionHelpFormatter,
         epilog=(
             "默认状态:\n"
@@ -1534,12 +1534,12 @@ def build_parser() -> argparse.ArgumentParser:
     p = sub.add_parser(
         "state",
         parents=[common],
-        help="按 .opencode/kb-indicator.json 应用 busy/waiting/done",
+        help="按 .opencode/qmk-agent-indicator.json 应用 busy/waiting/done",
     )
     p.add_argument("name", choices=["busy", "waiting", "done", "error"])
     p.add_argument(
         "--config",
-        help="配置文件路径（默认 <脚本目录>/.opencode/kb-indicator.json）",
+        help="配置文件路径（默认 <脚本目录>/.opencode/qmk-agent-indicator.json）",
     )
     p.set_defaults(func=cmd_state)
 
@@ -1560,7 +1560,7 @@ def build_parser() -> argparse.ArgumentParser:
     )
     p.add_argument(
         "--config",
-        help="状态配置文件路径（默认 <脚本目录>/.opencode/kb-indicator.json）",
+        help="状态配置文件路径（默认 <脚本目录>/.opencode/qmk-agent-indicator.json）",
     )
     p.add_argument(
         "--initial",
@@ -1584,15 +1584,15 @@ def main(argv: Optional[list[str]] = None) -> int:
     try:
         code = args.func(args) or 0
     except ViaError as exc:
-        print(f"[kb] 错误: {exc}", file=sys.stderr)
+        print(f"[qmk] 错误: {exc}", file=sys.stderr)
         plugin_log(f"error {exc}")
         code = 1
     except argparse.ArgumentTypeError as exc:
-        print(f"[kb] 参数错误: {exc}", file=sys.stderr)
+        print(f"[qmk] 参数错误: {exc}", file=sys.stderr)
         plugin_log(f"argument error {exc}")
         code = 2
     except KeyboardInterrupt:
-        print("\n[kb] stopped", file=sys.stderr)
+        print("\n[qmk] stopped", file=sys.stderr)
         code = 130
     plugin_log(f"exit {code}")
     return code
