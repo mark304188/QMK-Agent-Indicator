@@ -1,83 +1,59 @@
-# kb_indicator — OpenCode 键盘状态灯
+# kb_indicator
 
-用 **VIA raw HID 协议**把 CH552 QMK 键盘当作 OpenCode 状态指示灯：
+用 **VIA raw HID 协议**把 QMK 键盘变成 OpenCode 状态指示灯。
 
-| OpenCode 状态 | 键盘灯光 |
+| OpenCode 状态 | 灯光（默认） |
 |---|---|
-| 任务运行中 | **Knight 1**，蓝色（effect 20，hue 170，speed 64） |
-| 等待提问/授权 | **橙色呼吸**（effect 2，hue 21） |
-| 任务完成 | **全绿呼吸**（effect 2，hue 85，所有 LED） |
-| 模型/MCP API 错误 | **红色呼吸**（effect 2，hue 0） |
-| 手动关闭 | 灯全灭 |
+| 运行中 | Knight 1，蓝色（effect 20，hue 170，speed 64） |
+| 等待提问 / 授权 | 橙色呼吸（effect 2，hue 21） |
+| 完成 | 绿色呼吸（effect 2，hue 85） |
+| 模型 / MCP API 错误 | 红色呼吸（effect 2，hue 0） |
 
-固件：[mark304188/ch552-qmk](https://github.com/mark304188/ch552-qmk)  
-支持设备：**任意符合 VIA raw HID 的 QMK 键盘**（usage page `0xFF60` / usage `0x61`），
-会通过 `python3 kb_indicator.py list` 自动发现，并在 TUI 的 **Keyboard** 菜单里可选。
-CH552 系列（`1209:5523/5524/5525`）是默认验证过的。
+兼容任意实现 VIA raw HID 的 QMK 键盘（usage page `0xFF60` / usage `0x61`），
+自动发现，也可在 TUI 中选择。验证过的固件：[mark304188/ch552-qmk](https://github.com/mark304188/ch552-qmk)。
 
 ---
 
 ## 1. 安装
 
-### 依赖（两个 HID 包模块名都叫 `hid`，按平台二选一）
+两个 HID 包的模块名都叫 `hid`，**不能共存**，按平台二选一：
 
 ```bash
-# Linux：apmorton 的 hid，走 hidraw
+# Linux：apmorton/hid（hidraw 后端）
 sudo apt install libhidapi-hidraw0
 python3 -m pip install hid
 
-# Windows / macOS：trezor 的 hidapi，自带 hidapi 库、免驱
+# Windows / macOS：trezor/hidapi（自带库，免驱）
 python3 -m pip install hidapi
 ```
 
-也可以 `python3 -m pip install -r requirements.txt`，里面用平台标记自动选：
-
-```text
-hid    -> Linux
-hidapi -> Windows / macOS
-```
-
-**两个包不能共存**（都叫 `hid`，装了一个会盖住另一个）：
-
-- Linux 用 `hid`（hidraw 后端），只需 **hidraw 规则**
-- Windows/macOS 用 `hidapi`（自带库），**不需要任何规则**
-- 如果装错或都装了：
-
-  ```bash
-  python3 -m pip uninstall -y hid hidapi
-  # 然后按上面的平台重新装一个
-  ```
-
-`pyusb` 只作为可选回退（`--backend pyusb`）。
-
-### hidraw 权限（Linux，可选）
-
-Linux 上 `hid`（apmorton）走 `/dev/hidraw*`，需要权限；很多桌面系统已放开，
-否则装一个 **hidraw-only** 规则（不是 USB 规则）：
+或使用 `requirements.txt`（平台标记自动选择）：
 
 ```bash
-cd /path/to/kb_indicator        # 换成你的项目目录
-sudo ./install_udev.sh
+python3 -m pip install -r requirements.txt
 ```
 
-或者手动：
+若装错或两个都装了：
 
 ```bash
-python3 kb_indicator.py list --udev | sudo tee /etc/udev/rules.d/99-kb-indicator.rules
-sudo udevadm control --reload-rules
-sudo udevadm trigger
+python3 -m pip uninstall -y hid hidapi
 ```
 
-然后**拔插一次键盘**。当前用户需要在 `plugdev` 组里（Ubuntu 默认已加入）：
+> `pyusb` 仅作为可选回退（`--backend pyusb`），需要 libusb / USB 规则。
+
+### Linux hidraw 权限
+
+`hid` 通过 `/dev/hidraw*` 访问，需要权限。多数桌面系统已放开，否则安装
+**hidraw-only** 规则（非 USB 规则）：
 
 ```bash
-groups | grep plugdev
+cd /path/to/kb_indicator
+sudo ./install_udev.sh          # 或：python3 kb_indicator.py list --udev | sudo tee /etc/udev/rules.d/99-kb-indicator.rules
+# 拔插键盘
 ```
 
-规则默认覆盖 pid.codes 的整个 vendor `0x1209`（`5523`/`5524`/`5525`…）。
-其他厂商的键盘，用 `python3 kb_indicator.py list --udev` 生成对应 VID 的 hidraw 规则。
-
-> Windows / macOS 用 `hidapi`（trezor），不需要任何 udev 规则，直接免驱工作。
+规则覆盖 pid.codes vendor `0x1209`；其他厂商用 `list --udev` 生成。
+当前用户需在 `plugdev` 组（Ubuntu 默认已加入）。
 
 ### 验证
 
@@ -85,142 +61,66 @@ groups | grep plugdev
 python3 kb_indicator.py status
 ```
 
-正常会看到类似：
-
 ```text
-[kb] device: 1209:5524 (4key)
+[kb] device: 1209:5525
 [kb] VIA protocol: 0x000d
-[kb] brightness=64 effect=1 (solid) speed=128 color=red hue=0 sat=255
+[kb] brightness=128 effect=20 (knight1) speed=64 color=blue hue=170 sat=255
 ```
 
 ---
 
-## 2. 手动使用
+## 2. 命令行
 
 ```bash
-# 任务运行中：蓝色 Knight 1
-python3 kb_indicator.py busy
-
-# 等待提问/授权：橙色呼吸
-python3 kb_indicator.py waiting
-
-# 模型/MCP API 错误：红色呼吸
-python3 kb_indicator.py error
-
-# 任务完成：全绿呼吸
-python3 kb_indicator.py done
-
-# 关灯
-python3 kb_indicator.py off
-
-# 读取当前灯光
-python3 kb_indicator.py status
-
-# 演示 busy -> 3 秒 -> done
-python3 kb_indicator.py demo
+python3 kb_indicator.py busy|waiting|done|error|off   # 四种状态 / 关灯
+python3 kb_indicator.py status                        # 读取当前灯光
+python3 kb_indicator.py demo                          # busy -> done 演示
+python3 kb_indicator.py apply --effect knight1 --color blue --speed 128
+python3 kb_indicator.py state busy                    # 按配置文件应用
 ```
 
-### 自定义
-
-```bash
-# 任意效果/颜色
-python3 kb_indicator.py apply --effect knight1 --color blue
-python3 kb_indicator.py apply --effect breath --color green --speed 64
-
-# 只打印 VIA 数据包，不访问 USB（没有权限时也能看协议）
-python3 kb_indicator.py busy --dry-run
-
-# 指定后端（默认 auto：hidapi 优先，其次 pyusb）
-python3 kb_indicator.py status --backend hidapi
-python3 kb_indicator.py status --backend pyusb
-
-# 持久化到键盘 Data Flash（拔插后仍保持）
-python3 kb_indicator.py done --save
-```
-
-默认**不保存**到 Data Flash，所以程序退出/键盘重新上电后会回到键盘之前保存的灯光。
-如果需要断电保持，加 `--save`。
+- 默认**不写 Data Flash**，拔插后回到键盘自身保存的灯光；需要保持时加 `--save`。
+- `--dry-run` 只打印 VIA 数据包，不访问设备。
+- `--backend hidapi|pyusb` 指定后端；`--device VID:PID|BUS:ADDR` 指定设备。
 
 ---
 
-## 3. 接入 OpenCode（自动切换）
-
-仓库自带一个 OpenCode V2 项目插件：
+## 3. OpenCode 插件
 
 ```text
-.opencode/plugins/kb-indicator/index.ts   # 服务端：监听事件、切灯
-.opencode/plugins/kb-indicator/tui.ts     # TUI：配置状态和选择键盘
+.opencode/plugins/kb-indicator/index.ts   服务端：监听事件、切灯
+.opencode/plugins/kb-indicator/tui.ts     TUI：/indicator 菜单、选择键盘
+.opencode/kb-indicator.json               状态与设备配置
 ```
 
-它监听 OpenCode 的会话执行和提问事件，并调用
-`kb_indicator.py state <busy|waiting|done>`：
+服务端按事件调用 `python3 kb_indicator.py state <name>`：
 
-- `session.execution.started` → `state busy`（默认蓝色 Knight 1）
-- `session.retry.scheduled` / `session.step.failed` / `session.compaction.failed` → `state error`（红色呼吸）
-- `session.execution.failed` → `state error`（红色呼吸，TTL 30 秒后自动恢复）
-- `mcp.status.changed` → 如果有 MCP `failed` / `needs_auth`，`state error`
-- `permission.asked` / `form.created` → `state waiting`（默认橙色呼吸）
-- `permission.replied` / `form.replied` / `form.cancelled` → 回到 `state busy`
-- `session.step.started` / `session.text.started` / `session.step.ended` → 清除红色错误
-- `session.execution.succeeded` / `interrupted` / `deleted` → 等所有会话都结束后 `state done`
+| 事件 | 状态 |
+|---|---|
+| `session.execution.started` | `busy`（并清除 error） |
+| `session.retry.scheduled` / `session.step.failed` / `session.compaction.failed` | `error` |
+| `session.execution.failed` | `error`（30s TTL 后自动恢复） |
+| `mcp.status.changed`（`failed` / `needs_auth`） | `error` |
+| `permission.asked` / `form.created` | `waiting` |
+| `permission.replied` / `form.replied` / `form.cancelled` | 回到 `busy` |
+| `session.step.started` / `session.text.started` / `session.step.ended` | 清除 `error` |
+| `session.execution.succeeded` / `interrupted` / `deleted` | 全部结束后 `done` |
 
-每种状态的具体颜色/亮度/光效/速度来自 `.opencode/kb-indicator.json`，
-由下面的 TUI 配置。
+优先级：**error > waiting > busy > done**。子会话（subagent）计入活动集合，
+子任务结束不会在父任务运行时提前变绿。
 
-状态优先级：**错误 > 等待提问 > 运行中 > 完成**。
+### TUI 配置
 
-> 错误状态是临时状态：`session.retry.scheduled` 会点亮红色，
-> `session.text.started` / `session.step.started` / `session.step.ended`
-> 会立即清除红色；另外有 30 秒 TTL 兜底，避免一直红着。
+命令面板执行 `Keyboard indicator: configure`，或斜杠命令 `/indicator`：
 
-子会话（subagent）也会被计数，所以子任务结束不会在父任务还在跑时提前变绿。
+1. 选择状态：**Working / Asking / Done / Error**
+2. 依次设置 **Effect → Color → Brightness → Speed**
+3. 其他菜单项：
+   - **Keyboard: …**：列出兼容键盘，选择要控制的设备（或 Auto-detect）
+   - **Preview all**：依次预览四种状态
+   - **Reset defaults**：恢复默认灯光（保留所选设备）
 
-### 通过 TUI 配置颜色/亮度/光效/速度
-
-在 OpenCode 里打开命令面板，运行：
-
-```text
-Keyboard indicator: configure
-```
-
-或者直接输入斜杠命令：
-
-```text
-/indicator
-```
-
-然后选择要配置的状态：
-
-- **Working**：任务运行中
-- **Asking**：等待提问/授权
-- **Done**：任务完成
-- **Error**：模型/MCP API 错误或 retrying
-
-每个状态依次选择：
-
-1. **Effect**：Knight 1 / Knight 2 / Breathing / Solid / Rainbow / Snake / Gradient / Twinkle / Off …
-2. **Color**：Blue / Orange / Green / Red / Yellow / Cyan / Purple / Magenta / White，或自定义 hue（0-255）
-3. **Brightness**：0 / 32 / 64 / 96 / 128 / 160 / 192 / 224 / 255
-4. **Speed**：0 / 32 / 64 / 96 / 128 / 160 / 192 / 224 / 255
-
-菜单里还有：
-
-- **Keyboard: …**：列出当前系统上所有兼容的 VIA raw HID 键盘，选一个控制
-  （或选 **Auto-detect** 用第一个）
-- **Preview all**：依次预览 Working → Asking → Done → Error
-- **Reset defaults**：恢复默认（蓝色 Knight / 橙色呼吸 / 绿色呼吸 / 红色呼吸）
-
-> Preview 和单个状态配置都会在预览约 1.2 秒后**立即恢复真实状态**：
-> TUI 会触发一次刷新，服务端插件监听 `.opencode/kb-indicator.json` 和
-> `.opencode/kb-indicator.refresh`，重新按当前会话状态切灯。
-
-配置写入：
-
-```text
-.opencode/kb-indicator.json
-```
-
-内容形如（`device` 可选，`VID:PID` 或 `BUS:ADDR`；不填就是自动检测）：
+配置写入 `.opencode/kb-indicator.json`：
 
 ```json
 {
@@ -235,283 +135,120 @@ Keyboard indicator: configure
 }
 ```
 
-服务端插件每次切状态时会调用 `kb_indicator.py state <busy|waiting|done|error>`，
-读取这份配置，所以 TUI 改完不需要重启 OpenCode。选完某个状态后会立即预览一次。
-
-也可以手动应用配置：
-
-```bash
-python3 kb_indicator.py state busy
-python3 kb_indicator.py state waiting
-python3 kb_indicator.py state done
-python3 kb_indicator.py state error
-```
-
-### 查看兼容键盘
-
-```bash
-python3 kb_indicator.py list          # 人类可读列表
-python3 kb_indicator.py list --json   # JSON（TUI/脚本用）
-python3 kb_indicator.py list --udev   # 生成对应 VID 的 udev 规则
-```
-
-它扫描 `/sys/class/hidraw/*/report_descriptor`，识别 usage page
-`0xFF60` / usage `0x61` 的 raw HID 接口，不需要预先知道 VID:PID。
-
-程序会自动适配：
-
-- 报告长度 **32 / 64 字节**
-- channel `2`（rgblight）→ 自动回退到 `3`（rgb_matrix）
-- 效果编号沿用 QMK rgblight 顺序（不同固件可能要手动改编号）
+`device` 可选，缺省为自动检测。预览/单状态配置约 1.2 秒后自动恢复真实状态：
+TUI 写 `.opencode/kb-indicator.refresh`，服务端插件监听该目录并重新按会话状态切灯。
 
 ### 启用
 
-插件放在项目的 `.opencode/plugins/` 下，OpenCode 会自动加载。保存文件后如果没生效：
-
-```bash
-opencode service restart
-```
-
-或者在 TUI 里执行 `/reload`。
-
-可以用下面的命令确认插件已加载：
-
-```bash
-tail -n 5 /tmp/kb_indicator_plugin.log
-```
-
-看到 `setup start script=...` 和 `subscribing` 即可。也可以用：
-
-```bash
-opencode api get "/api/plugin?location%5Bdirectory%5D=$PWD"
-```
-
-在返回的插件列表里找 `"id":"kb-indicator"`。
-
-> 插件通过 `python3` 调用同目录下的 `kb_indicator.py`。
-> 如果 Python 或脚本路径不同，可以设置环境变量：
-> `KB_INDICATOR_PYTHON`、`KB_INDICATOR_SCRIPT`。
-
-### 备用方案：纯 Python 监听
-
-不想用插件，也可以让 Python 自己轮询 OpenCode：
-
-```bash
-python3 kb_indicator.py watch
-```
-
-它每秒查询一次 OpenCode 的活跃会话、待回答表单、待授权请求和 MCP 状态：
-MCP 出错就 `error`（红色），有提问/授权就 `waiting`（橙色），
-有活跃会话就 `busy`（蓝色），全部空闲就 `done`（绿色）。
-适合放在单独的终端或 systemd user service 里运行。
-
-> 纯 Python `watch` 只能看到 MCP 错误；模型 token 重试（`session.retry.scheduled`）
-> 这类事件由 OpenCode 插件实时捕获，所以推荐用插件。
-
-如果不在项目目录里启动，用 `--directory` 指定项目路径：
-
-```bash
-python3 kb_indicator.py watch --directory "$PWD"
-```
-
----
-
-## 4. 协议细节
-
-本程序只使用 VIA 自定义 RGB 命令（`channel = 2`，`qmk_rgblight`）：
-
-```text
-设置效果: [07 02 02 effect ...]
-设置颜色: [07 02 04 hue sat ...]
-设置亮度: [07 02 01 brightness ...]
-设置速度: [07 02 03 speed ...]
-保存    : [09 02 00 ...]
-读取    : [08 02 value_id ...] -> 结果在 response[3]（颜色在 [3],[4]）
-```
-
-raw HID 参数：
-
-| 项目 | 值 |
-|---|---|
-| 接口 | 1（usage page `0xFF60`, usage `0x61`） |
-| OUT 端点 | `0x03` |
-| IN 端点 | `0x82` |
-| 报告长度 | 32 字节 |
-
-固件里的效果编号：
-
-- `20` = Knight 1（`knight1`）
-- `21` = Knight 2（`knight2`）
-- `2` = Breathing（`breath`）
-
-QMK 的 HSV hue：`0` 红、`85` 绿、`170` 蓝。
-
-> 4 键板的固件速度映射是 `1 + (speed >> 5)`，所以 `speed=0..31` 都是每 20 ms 走一步。
-> `busy` 默认用 `speed=64`（每 20 ms 走 3 步），`waiting`/`done` 默认 `speed=64`。
-> 想更快可以 `busy --speed 128`（每 20 ms 走 5 步），想更慢用 `busy --speed 0`。
-
----
-
-## 5. 常见问题
-
-### `USB 权限不足（Access denied）`
-
-udev 规则没装或没重新插拔。执行：
-
-```bash
-sudo ./install_udev.sh
-```
-
-然后拔插键盘。安装后可以先用 `python3 kb_indicator.py status` 验证，
-不需要 OpenCode。
-
-### 插件在跑，但灯没反应
-
-先手动执行一次，确认是 USB 权限还是插件问题：
-
-```bash
-python3 kb_indicator.py busy
-python3 kb_indicator.py done
-```
-
-插件和 Python 的调用日志在：
+插件放在项目 `.opencode/plugins/` 下自动加载；改动后用 `/reload` 或
+`opencode service restart`。日志：
 
 ```bash
 tail -f /tmp/kb_indicator_plugin.log
 ```
 
-正常应该能看到 `setup start`、`event session.execution.started`、
-`run busy`，以及提问时的 `event form.created` / `run waiting`、
-回答后的 `event form.replied` / `run busy` 等记录。
-每次都会以 `python3 kb_indicator.py state <name>` 的形式调用 Python。
-如果只有 `run busy exited 1`，通常是上面的 USB 权限问题。
+### 纯 Python 备用方案
 
-### `未找到键盘`
+不使用插件时，可让 Python 自行轮询：
 
-- 先运行 `python3 kb_indicator.py list` 看有没有识别到；
-- 没有的话运行 `python3 kb_indicator.py list --all`，列出系统所有 HID 设备及
-  usage page/usage，确认键盘的 raw HID 接口是不是 `usage_page=0xff60 usage=0x61`；
-- 确认刷的是带 VIA 的固件，不是 `OPENRGB_QMK=1` 的旧版；
-- 如果同时接了多块板，用 `--device 1209:5525` 或 TUI 里的 **Keyboard** 菜单指定。
+```bash
+python3 kb_indicator.py watch [--directory "$PWD"]
+```
 
-> Windows/macOS 上如果 hidapi 不返回 usage page，会自动逐个打开 HID 设备、
-  读 report descriptor 来识别（`list` 默认开启探测，`--no-probe` 可关闭）。
-
-### VIA / OpenRGB 同时打开时控制不灵
-
-它们和本程序共用同一个 raw HID 接口，多个程序同时读会抢包。
-使用指示灯时尽量关掉 VIA / OpenRGB 的实时刷新。
-
-### 想恢复键盘原来的灯效
-
-程序默认不保存。执行一次 `off` 或直接拔插键盘即可回到上次保存的状态。
-如果之前用了 `--save`，可以在 VIA 灯光页重新设置并保存。
+每秒查询活跃会话、表单、授权与 MCP 状态并切换灯光。
+模型重试等瞬时事件仅由插件捕获，故推荐使用插件。
 
 ---
 
-## 6. 搬到别的机器 / 别的键盘
-
-整个项目是自包含的，路径都用相对路径，直接把
-`kb_indicator/` 目录复制（或 git clone）过去即可，位置随意。
-
-### 另一台 Linux 机器
+## 4. 设备发现与兼容性
 
 ```bash
-# 1. 依赖（hidapi 为主，pyusb 可选）
-python3 -m pip install -r requirements.txt
-
-# 2. 如果 hidraw 权限不足，装 hidraw-only 规则（不是 USB 规则）
-sudo ./install_udev.sh
-# 拔插键盘
-
-# 3. 验证
-python3 kb_indicator.py status
+python3 kb_indicator.py list          # 兼容键盘
+python3 kb_indicator.py list --json   # JSON
+python3 kb_indicator.py list --udev   # 生成 hidraw 规则
+python3 kb_indicator.py list --all    # 系统全部 HID 设备（排查）
 ```
 
-插件在 `.opencode/plugins/kb-indicator/` 下，OpenCode 会自动加载；
-配置 `.opencode/kb-indicator.json` 也会一起带过去。
+- 识别 `usage page 0xFF60 / usage 0x61` 的 raw HID 接口；Linux 上辅以 sysfs。
+- 枚举不提供 usage 信息时（部分 Windows hidapi），自动打开每个 HID 设备读取
+  report descriptor 探测（`list` 默认开启，`--no-probe` 关闭）。
+- 自动适配报告长度 **32 / 64 字节**，channel **2（rgblight）→ 3（rgb_matrix）** 回退。
+- 效果编号沿用 QMK rgblight 顺序；不同固件可用 `apply --effect` 试出正确编号，
+  或修改 `kb_indicator.py` 的 `EFFECTS` / `DEFAULT_STATES`。
 
-### 别的键盘（不同 VID:PID）
+指定设备：`--device 1209:5525`、环境变量 `KB_INDICATOR_DEVICE`，或 TUI 的 **Keyboard** 菜单。
 
-不用预先知道 VID:PID，先列出来：
+### 移植
+
+项目全部使用相对路径，复制整个目录即可，位置随意。全局使用：
 
 ```bash
-python3 kb_indicator.py list
-python3 kb_indicator.py list --udev   # 生成对应 VID 的 udev 规则
+cp -r .opencode/plugins/kb-indicator ~/.config/opencode/local-plugins/
 ```
-
-指定设备有几种方式：
-
-```bash
-# 单次指定
-python3 kb_indicator.py busy --device 1234:5678
-
-# 或设置环境变量，让插件和 TUI 预览都用它
-export KB_INDICATOR_DEVICE=1234:5678
-```
-
-或者直接在 TUI 的 **Keyboard** 菜单里选，会写进 `.opencode/kb-indicator.json`
-的 `"device"` 字段。
-
-前提是键盘的 raw HID 接口是 usage page `0xFF60` / usage `0x61`，
-实现了 VIA 的 `0x07`/`0x08` RGB 命令。脚本已自动兼容：
-
-- 32 / 64 字节报告
-- channel `2` → `3` 回退
-
-不同固件如果效果编号不同，可以改 `kb_indicator.py` 里的
-`EFFECTS` / `DEFAULT_STATES`，或用 `apply --effect` 试出正确编号。
-
-### Windows / macOS
-
-用 `hidapi`（trezor/cython-hidapi，模块名 `hid`），在 Windows / macOS 上**免驱**：
-
-- **Windows**：装好 HID 绑定后直接用系统 HID 驱动，不需要 Zadig，
-  也不需要把接口换成 WinUSB。
-- **macOS**：同样免驱；`python3 kb_indicator.py status` 直接可用。
-- 两个平台都不需要 udev 规则；`python3 kb_indicator.py list` 也能自动发现键盘。
-- 注意 Linux 相反：用 `hid`（apmorton），见上面「依赖」一节。
-
-Windows 上如果 `import hid` 报 `Unable to load any of the following libraries: ... hidapi.dll`，
-说明 apmorton 的 `hid` 包找不到原生 hidapi 库。推荐换用自带库的 `hidapi`：
-
-```bash
-python -m pip uninstall -y hid
-python -m pip install hidapi      # 模块名同样是 hid，本程序两种绑定都兼容
-```
-
-> 两个包的模块名都叫 `hid`，**不能共存**：只要 `hid` 包目录在，
-> `import hid` 就会优先加载它（即使 `hidapi` 也装了）。
-> 所以必须先 `pip uninstall hid`，只留 `hidapi`。
-
-本程序同时兼容：
-
-- `hid`（apmorton/pyhidapi）：`hid.Device(path=...)`
-- `hidapi`（trezor/cython-hidapi）：`hid.device().open_path(...)`，Windows 免额外 DLL
-
-只有在 `--backend pyusb` 回退时才需要 libusb（Windows 上要 Zadig）。
-
-### 让所有项目都能用（全局插件）
-
-默认插件只对当前项目生效。想全局使用，把整个插件目录复制到：
-
-```text
-~/.config/opencode/local-plugins/kb-indicator/
-```
-
-然后在全局 `~/.config/opencode/opencode.jsonc` 里加：
 
 ```jsonc
-{
-  "$schema": "https://opencode.ai/config.json",
-  "plugins": ["~/.config/opencode/local-plugins/kb-indicator"]
-}
+// ~/.config/opencode/opencode.jsonc
+{ "$schema": "https://opencode.ai/config.json",
+  "plugins": ["~/.config/opencode/local-plugins/kb-indicator"] }
 ```
 
-再设置脚本路径（因为脚本不一定和插件同目录）：
+脚本不在插件同目录时设置 `KB_INDICATOR_SCRIPT`。
 
-```bash
-export KB_INDICATOR_SCRIPT=/path/to/kb_indicator.py
+### 环境变量
+
+| 变量 | 作用 |
+|---|---|
+| `KB_INDICATOR_PYTHON` | Python 解释器（默认 `python3`） |
+| `KB_INDICATOR_SCRIPT` | `kb_indicator.py` 路径 |
+| `KB_INDICATOR_DEVICE` | 默认设备 `VID:PID` / `BUS:ADDR` / `/dev/hidrawN` |
+| `KB_INDICATOR_BACKEND` | `auto`（默认）/ `hidapi` / `pyusb` |
+| `KB_INDICATOR_OPENCODE` | `opencode` 可执行文件（初始同步用） |
+| `KB_INDICATOR_DEBUG_LOG` | 插件日志路径 |
+
+---
+
+## 5. 协议
+
+使用 VIA 自定义 RGB 命令（channel 2）：
+
+```text
+设置效果 [07 02 02 effect]   设置颜色 [07 02 04 hue sat]
+设置亮度 [07 02 01 value]    设置速度 [07 02 03 value]
+保存     [09 02 00]          读取     [08 02 value_id]
 ```
 
-或者在插件目录里放一份 `kb_indicator.py`，让相对路径生效。
+| 项目 | 值 |
+|---|---|
+| raw HID 接口 | usage page `0xFF60` / usage `0x61` |
+| 报告长度 | 32（或 64）字节 |
+| 效果 | `20` Knight 1、`21` Knight 2、`2` Breathing |
+| HSV hue | `0` 红、`85` 绿、`170` 蓝 |
+
+4 键板速度映射为 `1 + (speed >> 5)`，每 20 ms 更新一次。
+
+---
+
+## 6. 排障
+
+| 现象 | 处理 |
+|---|---|
+| `hidraw 权限不足` | Linux 安装 hidraw 规则并拔插：`sudo ./install_udev.sh` |
+| `无法导入 hid` / `Unable to load ... hidapi.dll` | 两个包冲突或缺少原生库；`pip uninstall -y hid hidapi` 后按平台重装 |
+| `未找到键盘` | `list --all` 确认设备与 usage；检查固件是否为 VIA 版本（非 `OPENRGB_QMK=1`） |
+| 插件在跑但灯不动 | 先手动 `python3 kb_indicator.py busy`；查看 `/tmp/kb_indicator_plugin.log` |
+| 与 VIA / OpenRGB 冲突 | 共用同一 raw HID 接口，使用指示灯时关闭其实时刷新 |
+| 恢复键盘原灯效 | 默认不保存；`off` 或拔插即可，`--save` 过的需在 VIA 中重设 |
+
+---
+
+## 7. 目录
+
+```text
+kb_indicator.py                              本机程序（VIA raw HID）
+.opencode/plugins/kb-indicator/index.ts      服务端插件
+.opencode/plugins/kb-indicator/tui.ts        TUI 插件
+.opencode/kb-indicator.json                  状态/设备配置
+99-ch552-qmk.rules, install_udev.sh          Linux hidraw 权限
+requirements.txt                             平台相关依赖
+AGENTS.md                                    架构、菜单逻辑与移植说明
+```
