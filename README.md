@@ -19,20 +19,41 @@ CH552 系列（`1209:5523/5524/5525`）是默认验证过的。
 
 ## 1. 安装
 
-### 依赖
+### 依赖（两个 HID 包模块名都叫 `hid`，按平台二选一）
 
 ```bash
-python3 -m pip install -r requirements.txt   # hid + pyusb
+# Linux：apmorton 的 hid，走 hidraw
+sudo apt install libhidapi-hidraw0
+python3 -m pip install hid
+
+# Windows / macOS：trezor 的 hidapi，自带 hidapi 库、免驱
+python3 -m pip install hidapi
 ```
 
-主后端是 Python `hid`（hidapi）：直接访问 `/dev/hidraw*`，
-**不需要 libusb，也不需要内核驱动 detach**，Windows/macOS 也免驱。
+也可以 `python3 -m pip install -r requirements.txt`，里面用平台标记自动选：
+
+```text
+hid    -> Linux
+hidapi -> Windows / macOS
+```
+
+**两个包不能共存**（都叫 `hid`，装了一个会盖住另一个）：
+
+- Linux 用 `hid`（hidraw 后端），只需 **hidraw 规则**
+- Windows/macOS 用 `hidapi`（自带库），**不需要任何规则**
+- 如果装错或都装了：
+
+  ```bash
+  python3 -m pip uninstall -y hid hidapi
+  # 然后按上面的平台重新装一个
+  ```
+
 `pyusb` 只作为可选回退（`--backend pyusb`）。
 
 ### hidraw 权限（Linux，可选）
 
-hidapi 走 `/dev/hidraw*`。很多桌面系统已经允许当前登录用户访问；
-如果 `status` 报权限错误，装一个 **hidraw-only** 规则（不是 USB 规则）：
+Linux 上 `hid`（apmorton）走 `/dev/hidraw*`，需要权限；很多桌面系统已放开，
+否则装一个 **hidraw-only** 规则（不是 USB 规则）：
 
 ```bash
 cd /path/to/kb_indicator        # 换成你的项目目录
@@ -56,7 +77,7 @@ groups | grep plugdev
 规则默认覆盖 pid.codes 的整个 vendor `0x1209`（`5523`/`5524`/`5525`…）。
 其他厂商的键盘，用 `python3 kb_indicator.py list --udev` 生成对应 VID 的 hidraw 规则。
 
-> Windows / macOS 不需要任何 udev 规则，`hid` 包直接免驱工作。
+> Windows / macOS 用 `hidapi`（trezor），不需要任何 udev 规则，直接免驱工作。
 
 ### 验证
 
@@ -396,7 +417,7 @@ tail -f /tmp/kb_indicator_plugin.log
 ### 另一台 Linux 机器
 
 ```bash
-# 1. 依赖（hid 为主，pyusb 可选）
+# 1. 依赖（hidapi 为主，pyusb 可选）
 python3 -m pip install -r requirements.txt
 
 # 2. 如果 hidraw 权限不足，装 hidraw-only 规则（不是 USB 规则）
@@ -443,12 +464,13 @@ export KB_INDICATOR_DEVICE=1234:5678
 
 ### Windows / macOS
 
-现在默认走 Python `hid`（hidapi），在 Windows / macOS 上**免驱**：
+用 `hidapi`（trezor/cython-hidapi，模块名 `hid`），在 Windows / macOS 上**免驱**：
 
 - **Windows**：装好 HID 绑定后直接用系统 HID 驱动，不需要 Zadig，
   也不需要把接口换成 WinUSB。
 - **macOS**：同样免驱；`python3 kb_indicator.py status` 直接可用。
 - 两个平台都不需要 udev 规则；`python3 kb_indicator.py list` 也能自动发现键盘。
+- 注意 Linux 相反：用 `hid`（apmorton），见上面「依赖」一节。
 
 Windows 上如果 `import hid` 报 `Unable to load any of the following libraries: ... hidapi.dll`，
 说明 apmorton 的 `hid` 包找不到原生 hidapi 库。推荐换用自带库的 `hidapi`：
@@ -457,6 +479,10 @@ Windows 上如果 `import hid` 报 `Unable to load any of the following librarie
 python -m pip uninstall -y hid
 python -m pip install hidapi      # 模块名同样是 hid，本程序两种绑定都兼容
 ```
+
+> 两个包的模块名都叫 `hid`，**不能共存**：只要 `hid` 包目录在，
+> `import hid` 就会优先加载它（即使 `hidapi` 也装了）。
+> 所以必须先 `pip uninstall hid`，只留 `hidapi`。
 
 本程序同时兼容：
 

@@ -1,2 +1,12 @@
-hid>=1.0.9
+# HID binding. The two packages both provide a module named "hid", so they
+# cannot be installed together. Pick per platform:
+#
+#   Linux   : hid (apmorton) -> uses libhidapi-hidraw, needs the hidraw rule
+#             (apt install libhidapi-hidraw0)
+#   Windows : hidapi (trezor) -> bundles hidapi, driver-free
+#   macOS   : hidapi (trezor) -> bundles hidapi, driver-free
+hid>=1.0.9; sys_platform == "linux"
+hidapi>=0.14; sys_platform != "linux"
+
+# Optional fallback transport (--backend pyusb); needs libusb / a USB rule.
 pyusb>=1.2

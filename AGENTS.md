@@ -146,10 +146,21 @@ Preview 只是“临时改灯”。恢复真实状态靠两步：
 
 ## 5. 部署
 
+### 依赖按平台二选一（两个包模块名都叫 `hid`，不能共存）
+
+```bash
+# Linux：apmorton hid（hidraw），需要 hidraw 权限
+sudo apt install libhidapi-hidraw0
+python3 -m pip install hid
+
+# Windows / macOS：trezor hidapi（自带库，免驱）
+python3 -m pip install hidapi
+```
+
 ### Linux（本机）
 
 ```bash
-python3 -m pip install -r requirements.txt   # hid（主）+ pyusb（可选回退）
+python3 -m pip install -r requirements.txt   # 按平台标记自动选 hid / hidapi
 # 仅当 hidraw 权限不足时才需要（这不是 USB 规则）：
 sudo ./install_udev.sh
 # 拔插键盘
@@ -158,9 +169,12 @@ python3 kb_indicator.py list
 
 其他厂商键盘：`python3 kb_indicator.py list --udev` 生成 hidraw 规则再加。
 
-默认后端是 `hidapi`（Python `hid` 包），直接读写 `/dev/hidraw*`，
-不需要 libusb、不需要 detach 内核驱动，Windows/macOS 也免驱。
-`--backend pyusb` 才用 libusb。
+后端说明：
+
+- Linux 用 `hid`（apmorton）走 hidraw，只需 **hidraw 规则**
+- Windows/macOS 用 `hidapi`（trezor）自带库，**不需要任何规则**
+- 两个包模块名都是 `hid`，装错会互相覆盖；先 `pip uninstall -y hid hidapi` 再按平台装一个
+- `--backend pyusb` 才用 libusb / USB 规则
 
 ### 在 OpenCode 里启用
 
@@ -199,9 +213,11 @@ python3 kb_indicator.py list
   读 report descriptor 检测 VIA 签名（`list` 默认开启；`list --all` 打印全部 HID）
 - 自动适配：报告长度 32/64（从 report descriptor 解析）；channel `2`（rgblight）→ `3`（rgb_matrix）回退
 - 效果编号沿用 QMK rgblight 顺序；不同固件可能要改 `EFFECTS` / 用 `apply --effect` 试
-- 后端：`auto`（默认 hidapi，缺失时 pyusb）/ `hidapi` / `pyusb`
-- hid 绑定兼容两种：`hid`（apmorton，`Device(path=)`）和
-  `hidapi`（trezor，`device().open_path()`，Windows 自带库推荐）
+- 后端：`auto`（默认用已安装的 `hid`，缺失时 pyusb）/ `hidapi` / `pyusb`
+- hid 绑定兼容两种：`hid`（apmorton，`Device(path=)`，Linux/hidraw）和
+  `hidapi`（trezor，`device().open_path()`，Windows/macOS 免驱）
+- 两个包模块名都叫 `hid`，不能共存；装错会互相覆盖，
+  按平台二选一（Linux `hid` / Windows+macOS `hidapi`）
 
 ---
 

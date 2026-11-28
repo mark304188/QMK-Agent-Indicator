@@ -65,9 +65,14 @@ def import_error_text() -> str:
     if usb is None:
         lines.append(f"  pyusb: {USB_IMPORT_ERROR!r}")
     lines.append(f"  python: {sys.executable}")
-    lines.append("  安装到当前解释器（二选一）：")
-    lines.append("    python3 -m pip install hid      # ctypes 绑定，需要系统 hidapi 库")
-    lines.append("    python3 -m pip install hidapi   # 自带 hidapi，Windows 推荐")
+    lines.append("  两个包的模块名都叫 hid，不能共存，按平台二选一：")
+    if sys.platform.startswith("linux"):
+        lines.append("    sudo apt install libhidapi-hidraw0   # hidraw 后端")
+        lines.append("    python3 -m pip install hid           # apmorton（Linux 用 hidraw，只需 hidraw 规则）")
+    else:
+        lines.append("    python3 -m pip install hidapi        # trezor（Windows/macOS 免驱，自带 hidapi 库）")
+    lines.append("  如果装错/都装了，先卸载再装：")
+    lines.append("    python3 -m pip uninstall -y hid hidapi")
     return "\n".join(lines)
 
 
@@ -430,6 +435,15 @@ def _sysfs_via_devices() -> list[dict]:
     return devices
 
 
+def _hid_is_cython() -> bool:
+    """True when the loaded ``hid`` module is trezor/cython-hidapi."""
+    return (
+        hidapi is not None
+        and not hasattr(hidapi, "Device")
+        and hasattr(hidapi, "device")
+    )
+
+
 def _hid_open_path(path: bytes):
     """Open a HID path with either hidapi binding.
 
@@ -544,8 +558,11 @@ def list_via_devices(probe: bool = False) -> list[dict]:
     """
     merged: dict[str, dict] = {}
 
-    for device in _sysfs_via_devices():
-        merged[device["hidraw"]] = device
+    # trezor/cython-hidapi uses its own path form (``1-2:1.1``), not
+    # ``/dev/hidrawN``, so its devices must come from probing/open_path.
+    if not _hid_is_cython():
+        for device in _sysfs_via_devices():
+            merged[device["hidraw"]] = device
     for device in _hidapi_usage_devices():
         merged.setdefault(device["hidraw"], device)
 
