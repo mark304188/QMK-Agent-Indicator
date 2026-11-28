@@ -1,0 +1,18 @@
+# QMK / VIA raw HID keyboards
+#
+# pid.codes vendor 0x1209 is used by many hobby QMK keyboards (CH552 QMK
+# 4-key is 1209:5523/5524/5525). Granting the whole vendor id covers the
+# common case; add your own vendor id for other keyboards.
+#
+# Install:
+#   sudo cp 99-ch552-qmk.rules /etc/udev/rules.d/
+#   sudo udevadm control --reload-rules
+#   sudo udevadm trigger
+# then unplug and replug the keyboard.
+#
+# For devices from another vendor, generate a rule with:
+#   python3 kb_indicator.py list --udev
+
+# pid.codes (0x1209) — CH552 QMK and other hobby VIA keyboards
+SUBSYSTEM=="usb", ATTR{idVendor}=="1209", MODE="0660", GROUP="plugdev", TAG+="uaccess"
+KERNEL=="hidraw*", ATTRS{idVendor}=="1209", MODE="0660", GROUP="plugdev", TAG+="uaccess"
