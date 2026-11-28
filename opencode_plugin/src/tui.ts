@@ -1,75 +1,30 @@
-import { Plugin } from "@opencode/plugin/tui"
-import { spawn } from "node:child_process"
-import { mkdirSync, readFileSync, writeFileSync } from "node:fs"
-import { dirname, join } from "node:path"
-import { fileURLToPath } from "node:url"
-
 /**
- * TUI settings for QMK-Agent-Indicator.
+ * QMK-Agent-Indicator — OpenCode TUI plugin.
  *
- * The server part of this plugin applies the three states. This part only
- * writes .opencode/qmk-agent-indicator.json, so the TUI and server always read the
- * same settings.
- *
- * Open the palette and run "QMK-Agent-Indicator: configure", or use /indicator.
- *
- * The menu also lists compatible VIA raw HID keyboards and stores the
- * selected one in .opencode/qmk-agent-indicator.json as "device".
+ * Palette / slash command: /indicator
+ * Configures the four states, selects the VIA keyboard, previews and resets.
+ * Writes <project>/.opencode/qmk-agent-indicator.json (shared with the server
+ * plugin) and touches the refresh file so previews restore the real state.
  */
 
-type StateName = "busy" | "waiting" | "done" | "error"
+import { Plugin } from "@opencode/plugin/tui"
 
-type StateConfig = {
-  effect: number
-  hue: number
-  sat: number
-  brightness: number
-  speed: number
-}
-
-type Config = {
-  version: 1
-  device?: string
-  states: Record<StateName, StateConfig>
-}
-
-type DeviceInfo = {
-  id: string
-  vid: string
-  pid: string
-  manufacturer: string
-  product: string
-  report_size: number
-  hidraw: string
-  bus: string
-  address: string
-}
+import { ViaKeyboard, listViaDevices } from "./via.ts"
+import {
+  DEFAULT_CONFIG,
+  STATE_LABELS,
+  STATE_NAMES,
+  clone,
+  loadState,
+  readConfig,
+  requestRefresh,
+  writeConfig,
+  type Config,
+  type StateName,
+} from "./config.ts"
 
 type ColorValue = { hue: number; sat: number }
 type ColorChoice = ColorValue | "custom"
-
-const STATE_NAMES: StateName[] = ["busy", "waiting", "done", "error"]
-const STATE_LABELS: Record<StateName, string> = {
-  busy: "Working",
-  waiting: "Asking",
-  done: "Done",
-  error: "Error",
-}
-
-const PYTHON = process.env.QMK_AGENT_INDICATOR_PYTHON ?? "python3"
-const SCRIPT =
-  process.env.QMK_AGENT_INDICATOR_SCRIPT ??
-  fileURLToPath(new URL("../../../qmk_agent_indicator.py", import.meta.url))
-
-const DEFAULT_CONFIG: Config = {
-  version: 1,
-  states: {
-    busy: { effect: 20, hue: 170, sat: 255, brightness: 128, speed: 64 },
-    waiting: { effect: 2, hue: 21, sat: 255, brightness: 128, speed: 64 },
-    done: { effect: 2, hue: 85, sat: 255, brightness: 128, speed: 64 },
-    error: { effect: 2, hue: 0, sat: 255, brightness: 128, speed: 64 },
-  },
-}
 
 const EFFECTS = [
   { title: "Knight 1", value: 20, description: "bouncing dot (default for working)" },
@@ -118,85 +73,24 @@ function levelOptions(what: "brightness" | "speed") {
   }))
 }
 
-function clone<T>(value: T): T {
-  return JSON.parse(JSON.stringify(value)) as T
-}
-
-function configPath(directory: string): string {
-  return join(directory, ".opencode", "qmk-agent-indicator.json")
-}
-
-function readConfig(directory: string): Config {
-  try {
-    const payload = JSON.parse(readFileSync(configPath(directory), "utf8"))
-    const config = clone(DEFAULT_CONFIG)
-    if (typeof payload?.device === "string" && payload.device.trim()) {
-      config.device = payload.device.trim()
-    }
-    for (const name of STATE_NAMES) {
-      const state = payload?.states?.[name]
-      if (!state || typeof state !== "object") continue
-      for (const key of ["effect", "hue", "sat", "brightness", "speed"] as const) {
-        const value = state[key]
-        if (Number.isInteger(value) && value >= 0 && value <= 255) {
-          config.states[name][key] = value
-        }
-      }
-    }
-    return config
-  } catch {
-    return clone(DEFAULT_CONFIG)
-  }
-}
-
-function writeConfig(directory: string, config: Config): string {
-  const path = configPath(directory)
-  mkdirSync(dirname(path), { recursive: true })
-  writeFileSync(path, `${JSON.stringify(config, null, 2)}\n`, "utf8")
-  return path
-}
-
-function requestRefresh(directory: string): void {
-  const path = join(directory, ".opencode", "qmk-agent-indicator.refresh")
-  mkdirSync(dirname(path), { recursive: true })
-  writeFileSync(path, `${Date.now()}\n`, "utf8")
-}
-
-function listDevices(): Promise<DeviceInfo[]> {
-  return new Promise((resolve) => {
-    let stdout = ""
-    const child = spawn(PYTHON, [SCRIPT, "list", "--json"], {
-      stdio: ["ignore", "pipe", "ignore"],
-    })
-    child.stdout?.on("data", (chunk) => {
-      stdout += String(chunk)
-    })
-    child.once("error", () => resolve([]))
-    child.once("close", () => {
-      try {
-        const data = JSON.parse(stdout)
-        resolve(Array.isArray(data) ? data : [])
-      } catch {
-        resolve([])
-      }
-    })
-  })
-}
-
-function applyState(directory: string, name: StateName): Promise<void> {
-  return new Promise((resolve) => {
-    const child = spawn(
-      PYTHON,
-      [SCRIPT, "state", name, "--config", configPath(directory)],
-      { stdio: "ignore" },
-    )
-    child.once("error", () => resolve())
-    child.once("close", () => resolve())
-  })
-}
-
 function sleep(ms: number): Promise<void> {
   return new Promise((resolve) => setTimeout(resolve, ms))
+}
+
+async function preview(directory: string, name: StateName): Promise<void> {
+  const cfg = loadState(directory, name)
+  const keyboard = await ViaKeyboard.open(cfg.device)
+  try {
+    await keyboard.apply({
+      effect: cfg.effect,
+      hue: cfg.hue,
+      sat: cfg.sat,
+      brightness: cfg.brightness,
+      speed: cfg.speed,
+    })
+  } finally {
+    await keyboard.close()
+  }
 }
 
 async function configureState(
@@ -277,9 +171,15 @@ async function configureState(
     variant: "success",
   })
 
-  // Show the new look briefly, then ask the server plugin to restore the
-  // real state (so the keyboard never gets stuck in a preview).
-  await applyState(directory, name)
+  try {
+    await preview(directory, name)
+  } catch (error) {
+    context.ui.toast.show({
+      title: "QMK-Agent-Indicator",
+      message: `preview failed: ${String(error)}`,
+      variant: "error",
+    })
+  }
   await sleep(1200)
   requestRefresh(directory)
 }
@@ -289,12 +189,12 @@ async function configureKeyboard(
   directory: string,
   config: Config,
 ): Promise<void> {
-  const devices = await listDevices()
+  const devices = listViaDevices()
 
   if (devices.length === 0) {
     context.ui.toast.show({
       title: "QMK-Agent-Indicator",
-      message: "未发现 VIA raw HID 键盘（usage page 0xFF60 / usage 0x61）",
+      message: "no VIA raw HID keyboard found (usage page 0xFF60 / usage 0x61)",
       variant: "error",
     })
     return
@@ -306,13 +206,16 @@ async function configureKeyboard(
       value: "",
       description: "use the first compatible VIA keyboard",
     },
-    ...devices.map((device) => ({
-      title: `${device.product || device.id} (${device.id})`,
-      value: device.id,
-      description:
-        `${device.manufacturer || "unknown"} · report ${device.report_size}B · ` +
-        `${device.hidraw}`,
-    })),
+    ...devices.map((device) => {
+      const id =
+        `${device.vendorId.toString(16).padStart(4, "0")}:` +
+        `${device.productId.toString(16).padStart(4, "0")}`
+      return {
+        title: `${device.product ?? device.path} (${id})`,
+        value: id,
+        description: `${device.manufacturer ?? "unknown"} · ${device.path}`,
+      }
+    }),
   ]
 
   const chosen = await context.ui.dialog.select<string>({
@@ -322,13 +225,11 @@ async function configureKeyboard(
   })
   if (chosen === undefined) return
 
-  if (chosen) {
-    config.device = chosen
-  } else {
-    delete config.device
-  }
+  if (chosen) config.device = chosen
+  else delete config.device
 
   writeConfig(directory, config)
+  requestRefresh(directory)
   context.ui.toast.show({
     title: "QMK-Agent-Indicator",
     message: chosen ? `Keyboard set to ${chosen}` : "Keyboard set to auto-detect",
@@ -344,41 +245,17 @@ async function configure(context: any, directory: string): Promise<void> {
   >({
     title: "QMK-Agent-Indicator",
     options: [
-      {
-        title: "Working",
-        value: "busy",
-        description: "while OpenCode is running",
-      },
-      {
-        title: "Asking",
-        value: "waiting",
-        description: "while a question or permission waits for you",
-      },
-      {
-        title: "Done",
-        value: "done",
-        description: "when no session is running",
-      },
-      {
-        title: "Error",
-        value: "error",
-        description: "model/MCP API error or retrying",
-      },
+      { title: "Working", value: "busy", description: "while OpenCode is running" },
+      { title: "Asking", value: "waiting", description: "while a question or permission waits" },
+      { title: "Done", value: "done", description: "when no session is running" },
+      { title: "Error", value: "error", description: "model/MCP API error or retrying" },
       {
         title: `Keyboard: ${config.device ?? "auto-detect"}`,
         value: "keyboard",
         description: "list compatible VIA raw HID keyboards",
       },
-      {
-        title: "Preview all",
-        value: "preview",
-        description: "cycle through the four states",
-      },
-      {
-        title: "Reset defaults",
-        value: "reset",
-        description: "restore the built-in settings",
-      },
+      { title: "Preview all", value: "preview", description: "cycle through the four states" },
+      { title: "Reset defaults", value: "reset", description: "restore the built-in settings" },
     ],
   })
 
@@ -393,6 +270,7 @@ async function configure(context: any, directory: string): Promise<void> {
     const defaults = clone(DEFAULT_CONFIG)
     if (config.device) defaults.device = config.device
     writeConfig(directory, defaults)
+    requestRefresh(directory)
     context.ui.toast.show({
       title: "QMK-Agent-Indicator",
       message: "Defaults restored",
@@ -403,10 +281,13 @@ async function configure(context: any, directory: string): Promise<void> {
 
   if (choice === "preview") {
     for (const name of STATE_NAMES) {
-      await applyState(directory, name)
+      try {
+        await preview(directory, name)
+      } catch {
+        // ignore preview errors; keep cycling
+      }
       await sleep(1200)
     }
-    // Restore the real state right away instead of waiting for the next event.
     requestRefresh(directory)
     return
   }

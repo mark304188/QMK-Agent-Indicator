@@ -1,0 +1,32 @@
+{
+  "name": "opencode-qmk-agent-indicator",
+  "version": "0.1.0",
+  "description": "OpenCode plugin + pure-TypeScript QMK VIA raw HID host control",
+  "type": "module",
+  "license": "MIT",
+  "exports": {
+    ".": "./src/index.ts",
+    "./tui": "./src/tui.ts",
+    "./via": "./src/via.ts",
+    "./config": "./src/config.ts",
+    "./cli": "./src/cli.ts"
+  },
+  "files": [
+    "src",
+    "README.md"
+  ],
+  "scripts": {
+    "cli": "node --experimental-strip-types src/cli.ts",
+    "list": "node --experimental-strip-types src/cli.ts list",
+    "status": "node --experimental-strip-types src/cli.ts status"
+  },
+  "dependencies": {
+    "@opencode/plugin": "latest",
+    "node-hid": "^3.4.0"
+  },
+  "peerDependencies": {
+    "@opentui/core": ">=0.6.6",
+    "@opentui/solid": ">=0.6.6",
+    "solid-js": ">=1.9.0"
+  }
+}
