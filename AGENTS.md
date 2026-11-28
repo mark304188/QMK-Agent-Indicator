@@ -195,9 +195,13 @@ python3 kb_indicator.py list
 
 - 识别方式：`hid.enumerate()` 里 `usage_page == 0xFF60 && usage == 0x61`；
   Linux 上再用 sysfs 补充 bus/address/report_size
+- 回退：若枚举没有 usage 信息（部分 Windows hidapi），逐个打开 HID 设备、
+  读 report descriptor 检测 VIA 签名（`list` 默认开启；`list --all` 打印全部 HID）
 - 自动适配：报告长度 32/64（从 report descriptor 解析）；channel `2`（rgblight）→ `3`（rgb_matrix）回退
 - 效果编号沿用 QMK rgblight 顺序；不同固件可能要改 `EFFECTS` / 用 `apply --effect` 试
 - 后端：`auto`（默认 hidapi，缺失时 pyusb）/ `hidapi` / `pyusb`
+- hid 绑定兼容两种：`hid`（apmorton，`Device(path=)`）和
+  `hidapi`（trezor，`device().open_path()`，Windows 自带库推荐）
 
 ---
 

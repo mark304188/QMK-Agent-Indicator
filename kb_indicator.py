@@ -41,19 +41,38 @@ from pathlib import Path
 from typing import Optional
 from urllib.parse import quote
 
+HID_IMPORT_ERROR: Optional[BaseException] = None
+USB_IMPORT_ERROR: Optional[BaseException] = None
+
 try:
     import hid as hidapi
-except ImportError:
+except Exception as exc:  # noqa: BLE001 - Surface the real error to the user
     hidapi = None
+    HID_IMPORT_ERROR = exc
 
 try:
     import usb.core
     import usb.util
-except ImportError:
+except Exception as exc:  # noqa: BLE001
     usb = None
+    USB_IMPORT_ERROR = exc
+
+
+def import_error_text() -> str:
+    lines = []
+    if hidapi is None:
+        lines.append(f"  hid: {HID_IMPORT_ERROR!r}")
+    if usb is None:
+        lines.append(f"  pyusb: {USB_IMPORT_ERROR!r}")
+    lines.append(f"  python: {sys.executable}")
+    lines.append("  安装到当前解释器（二选一）：")
+    lines.append("    python3 -m pip install hid      # ctypes 绑定，需要系统 hidapi 库")
+    lines.append("    python3 -m pip install hidapi   # 自带 hidapi，Windows 推荐")
+    return "\n".join(lines)
+
 
 if hidapi is None and usb is None:
-    sys.exit("需要 hid 或 pyusb: python3 -m pip install hid pyusb")
+    sys.exit("需要 hid 或 pyusb:\n" + import_error_text())
 
 # ---------------------------------------------------------------------------
 # Device / protocol constants
@@ -411,49 +430,128 @@ def _sysfs_via_devices() -> list[dict]:
     return devices
 
 
-def list_via_devices() -> list[dict]:
+def _hid_open_path(path: bytes):
+    """Open a HID path with either hidapi binding.
+
+    - ``hid`` (apmorton/pyhidapi): ``hid.Device(path=...)``
+    - ``hidapi`` (trezor/cython-hidapi, module also named ``hid``):
+      ``hid.device().open_path(...)``; easier on Windows because its wheel
+      statically links hidapi.
+    """
+    if hasattr(hidapi, "Device"):
+        return hidapi.Device(path=path)
+    device = hidapi.device()
+    device.open_path(path)
+    return device
+
+
+def _hid_read(device, size: int, timeout_ms: int):
+    try:
+        return device.read(size, timeout=timeout_ms)
+    except TypeError:
+        # trezor/cython-hidapi uses read(max_length, timeout_ms=...)
+        return device.read(size, timeout_ms=timeout_ms)
+
+
+def _hid_report_descriptor(device) -> bytes:
+    return bytes(device.get_report_descriptor())
+
+
+def _hidapi_usage_devices() -> list[dict]:
+    """VIA interfaces reported with usage page 0xFF60 / usage 0x61."""
+    results: list[dict] = []
+    if hidapi is None:
+        return results
+    try:
+        info_list = hidapi.enumerate()
+    except Exception:
+        return results
+
+    for info in info_list:
+        # Windows may report missing/zero usage for some devices.
+        if info.get("usage_page") != 0xFF60 or info.get("usage") != 0x61:
+            continue
+        path = info.get("path")
+        if isinstance(path, bytes):
+            path = path.decode(errors="replace")
+        if not path:
+            continue
+        results.append(
+            {
+                "hidraw": path,
+                "vid": f'{info.get("vendor_id", 0):04x}',
+                "pid": f'{info.get("product_id", 0):04x}',
+                "manufacturer": info.get("manufacturer_string") or "",
+                "product": info.get("product_string") or "",
+                "report_size": 32,
+                "bus": "",
+                "address": "",
+            }
+        )
+    return results
+
+
+def _hidapi_probe_devices() -> list[dict]:
+    """Open every HID device and check its report descriptor for VIA.
+
+    Used as a fallback when hidapi enumeration does not provide the usage
+    page/usage (seen on some Windows builds). No udev rule is involved.
+    """
+    results: list[dict] = []
+    if hidapi is None:
+        return results
+    try:
+        info_list = hidapi.enumerate()
+    except Exception:
+        return results
+
+    for info in info_list:
+        path = info.get("path")
+        if isinstance(path, bytes):
+            path = path.decode(errors="replace")
+        if not path:
+            continue
+        try:
+            device = _hid_open_path(path.encode())
+            descriptor = _hid_report_descriptor(device)
+            device.close()
+        except Exception:
+            continue
+        is_via, report_size = parse_hid_report_descriptor(descriptor)
+        if not is_via:
+            continue
+        results.append(
+            {
+                "hidraw": path,
+                "vid": f'{info.get("vendor_id", 0):04x}',
+                "pid": f'{info.get("product_id", 0):04x}',
+                "manufacturer": info.get("manufacturer_string") or "",
+                "product": info.get("product_string") or "",
+                "report_size": report_size,
+                "bus": "",
+                "address": "",
+            }
+        )
+    return results
+
+
+def list_via_devices(probe: bool = False) -> list[dict]:
     """Discover VIA raw HID keyboards.
 
-    Prefers hidapi (cross-platform, usage page/usage come straight from the
-    HID descriptor) and enriches entries with sysfs data on Linux.
+    Order: Linux sysfs + hidapi usage match. If nothing matched and
+    ``probe`` is set, open each HID device and check its report descriptor
+    (works on Windows/macOS where usage fields may be missing).
     """
     merged: dict[str, dict] = {}
 
     for device in _sysfs_via_devices():
         merged[device["hidraw"]] = device
+    for device in _hidapi_usage_devices():
+        merged.setdefault(device["hidraw"], device)
 
-    if hidapi is not None:
-        try:
-            info_list = hidapi.enumerate()
-        except Exception:
-            info_list = []
-        for info in info_list:
-            if info.get("usage_page") != 0xFF60 or info.get("usage") != 0x61:
-                continue
-            path = info.get("path")
-            if isinstance(path, bytes):
-                path = path.decode(errors="replace")
-            if not path:
-                continue
-            existing = merged.get(path)
-            if existing is None:
-                existing = {
-                    "hidraw": path,
-                    "vid": "",
-                    "pid": "",
-                    "manufacturer": "",
-                    "product": "",
-                    "report_size": 32,
-                    "bus": "",
-                    "address": "",
-                }
-                merged[path] = existing
-            existing["vid"] = existing["vid"] or f'{info.get("vendor_id", 0):04x}'
-            existing["pid"] = existing["pid"] or f'{info.get("product_id", 0):04x}'
-            if info.get("manufacturer_string"):
-                existing["manufacturer"] = info["manufacturer_string"]
-            if info.get("product_string"):
-                existing["product"] = info["product_string"]
+    if not merged and probe:
+        for device in _hidapi_probe_devices():
+            merged.setdefault(device["hidraw"], device)
 
     devices = sorted(merged.values(), key=lambda item: item["hidraw"])
 
@@ -833,15 +931,15 @@ class HidKeyboard(_ViaCommands):
         path = device["hidraw"]
 
         try:
-            self.dev = hidapi.Device(path=path.encode())
+            self.dev = _hid_open_path(path.encode())
         except Exception as exc:
             if "denied" in str(exc).lower() or "permission" in str(exc).lower():
                 raise ViaError(permission_hint()) from exc
             raise ViaError(f"无法打开 {path}: {exc}") from exc
 
         try:
-            descriptor = self.dev.get_report_descriptor()
-            _is_via, report_size = parse_hid_report_descriptor(bytes(descriptor))
+            descriptor = _hid_report_descriptor(self.dev)
+            _is_via, report_size = parse_hid_report_descriptor(descriptor)
             if report_size in (32, 64):
                 self.raw_size = report_size
         except Exception:
@@ -853,23 +951,20 @@ class HidKeyboard(_ViaCommands):
         self.device_name = f"{name} ({vid}:{pid})" if vid and pid else name
 
     def _resolve_spec(self, spec: Optional[str]) -> dict:
-        devices = list_via_devices()
         if not spec:
+            devices = list_via_devices(probe=True)
             if not devices:
                 raise ViaError(
                     "未发现 VIA raw HID 键盘。请确认设备已连接、固件支持 VIA，"
-                    "或用 `python3 kb_indicator.py list` 查看可用设备。"
+                    "或运行 `python3 kb_indicator.py list --all` 查看系统 HID 设备。"
                 )
             return devices[0]
 
         spec = spec.strip()
 
-        # Direct hidraw path.
+        # Direct hidraw path (Linux).
         if spec.startswith("/dev/") or spec.startswith("hidraw"):
             path = spec if spec.startswith("/") else f"/dev/{spec}"
-            for device in devices:
-                if device["hidraw"] == path:
-                    return device
             return {
                 "hidraw": path,
                 "vid": "",
@@ -878,24 +973,46 @@ class HidKeyboard(_ViaCommands):
                 "manufacturer": "",
             }
 
-        # Match the unique id produced by list_via_devices().
-        for device in devices:
-            if device["id"] == spec:
-                return device
-
-        # Try VID:PID via hidapi enumeration.
         try:
             left, right = spec.split(":", 1)
-            vid = int(left, 16)
-            pid = int(right, 16)
+            a = int(left, 16)
+            b = int(right, 16)
         except ValueError:
-            raise ViaError(f"无法解析设备 {spec!r}（应为 VID:PID、BUS:ADDR 或 /dev/hidrawN）") from None
+            a = b = None
 
-        for device in devices:
-            if device["vid"] == f"{vid:04x}" and device["pid"] == f"{pid:04x}":
-                return device
+        def find(devices):
+            for device in devices:
+                if device["id"] == spec:
+                    return device
+            if a is not None and b is not None and a <= 0xFFFF:
+                key_vid = f"{a:04x}"
+                key_pid = f"{b:04x}"
+                for device in devices:
+                    if device["vid"] == key_vid and device["pid"] == key_pid:
+                        return device
+            if a is not None:
+                for device in devices:
+                    if (
+                        device["bus"]
+                        and device["address"]
+                        and f'{device["bus"]}:{device["address"]}' == spec
+                    ):
+                        return device
+            return None
 
-        raise ViaError(f"找不到设备 {spec}（可能未连接或权限不足）")
+        found = find(list_via_devices(probe=False))
+        if found is not None:
+            return found
+
+        # Windows/macOS may not report usage page/usage, so probe once.
+        found = find(list_via_devices(probe=True))
+        if found is not None:
+            return found
+
+        raise ViaError(
+            f"找不到设备 {spec}（可能未连接、固件不支持 VIA，或权限不足）。"
+            "可用 `python3 kb_indicator.py list --all` 查看系统 HID 设备。"
+        )
 
     def _xfer(self, payload: list[int] | bytes) -> bytes:
         data = bytes(payload).ljust(self.raw_size, b"\x00")[: self.raw_size]
@@ -909,7 +1026,7 @@ class HidKeyboard(_ViaCommands):
             try:
                 # hidapi expects a leading report number; VIA uses report 0.
                 self.dev.write(b"\x00" + data)
-                response = self.dev.read(self.raw_size, int(self.timeout * 1000))
+                response = _hid_read(self.dev, self.raw_size, int(self.timeout * 1000))
                 if response:
                     return bytes(response).ljust(self.raw_size, b"\x00")[: self.raw_size]
                 last_error = ViaError("读取超时")
@@ -970,18 +1087,6 @@ def make_keyboard(args: argparse.Namespace):
 # ---------------------------------------------------------------------------
 # State application
 # ---------------------------------------------------------------------------
-
-def make_keyboard(args: argparse.Namespace) -> ViaKeyboard:
-    spec = getattr(args, "device", None) or os.environ.get("KB_INDICATOR_DEVICE")
-    if not spec and hasattr(args, "config"):
-        spec = load_device_from_config(getattr(args, "config", None))
-    return ViaKeyboard(
-        spec,
-        timeout=args.timeout,
-        retries=args.retries,
-        dry_run=args.dry_run,
-    )
-
 
 def apply_state(
     args: argparse.Namespace,
@@ -1213,7 +1318,26 @@ def cmd_demo(args: argparse.Namespace) -> int:
 
 
 def cmd_list(args: argparse.Namespace) -> int:
-    devices = list_via_devices()
+    if args.all:
+        if hidapi is None:
+            print("[kb] 无法导入 hid 包：", file=sys.stderr)
+            print(import_error_text(), file=sys.stderr)
+            return 1
+        for info in hidapi.enumerate():
+            path = info.get("path")
+            if isinstance(path, bytes):
+                path = path.decode(errors="replace")
+            print(
+                f'[hid] vid={info.get("vendor_id", 0):04x} '
+                f'pid={info.get("product_id", 0):04x} '
+                f'usage_page={info.get("usage_page", 0):#06x} '
+                f'usage={info.get("usage", 0):#06x} '
+                f'if={info.get("interface_number", -1)} '
+                f'{info.get("product_string", "")!r} {path}'
+            )
+        return 0
+
+    devices = list_via_devices(probe=not args.no_probe)
 
     if args.json:
         print(json.dumps(devices, ensure_ascii=False, indent=2))
@@ -1234,6 +1358,10 @@ def cmd_list(args: argparse.Namespace) -> int:
 
     if not devices:
         print("[kb] 未发现 VIA raw HID 键盘（usage page 0xFF60 / usage 0x61）")
+        print("[kb] 运行 `python3 kb_indicator.py list --all` 查看系统 HID 设备。")
+        if hidapi is None:
+            print("[kb] 提示：无法导入 hid 包：")
+            print(import_error_text())
         return 1
 
     for device in devices:
@@ -1363,7 +1491,17 @@ def build_parser() -> argparse.ArgumentParser:
 
     p = sub.add_parser("list", help="列出兼容的 VIA raw HID 键盘")
     p.add_argument("--json", action="store_true", help="输出 JSON（给 TUI/脚本用）")
-    p.add_argument("--udev", action="store_true", help="打印对应 VID 的 udev 规则")
+    p.add_argument("--udev", action="store_true", help="打印对应 VID 的 hidraw 规则")
+    p.add_argument(
+        "--all",
+        action="store_true",
+        help="列出系统上所有 HID 设备（排查用，含 usage page）",
+    )
+    p.add_argument(
+        "--no-probe",
+        action="store_true",
+        help="不逐个打开 HID 设备探测 report descriptor",
+    )
     p.set_defaults(func=cmd_list)
 
     p = sub.add_parser("status", parents=[common], help="读取当前 VIA RGB 状态")

@@ -35,7 +35,7 @@ hidapi 走 `/dev/hidraw*`。很多桌面系统已经允许当前登录用户访�
 如果 `status` 报权限错误，装一个 **hidraw-only** 规则（不是 USB 规则）：
 
 ```bash
-cd /home/aa/source/kb_indicator
+cd /path/to/kb_indicator        # 换成你的项目目录
 sudo ./install_udev.sh
 ```
 
@@ -262,7 +262,7 @@ tail -n 5 /tmp/kb_indicator_plugin.log
 看到 `setup start script=...` 和 `subscribing` 即可。也可以用：
 
 ```bash
-opencode api get '/api/plugin?location%5Bdirectory%5D=/home/aa/source/kb_indicator'
+opencode api get "/api/plugin?location%5Bdirectory%5D=$PWD"
 ```
 
 在返回的插件列表里找 `"id":"kb-indicator"`。
@@ -290,7 +290,7 @@ MCP 出错就 `error`（红色），有提问/授权就 `waiting`（橙色），
 如果不在项目目录里启动，用 `--directory` 指定项目路径：
 
 ```bash
-python3 kb_indicator.py watch --directory /home/aa/source/kb_indicator
+python3 kb_indicator.py watch --directory "$PWD"
 ```
 
 ---
@@ -368,9 +368,13 @@ tail -f /tmp/kb_indicator_plugin.log
 ### `未找到键盘`
 
 - 先运行 `python3 kb_indicator.py list` 看有没有识别到；
-- 确认键盘的 raw HID 接口是 usage page `0xFF60` / usage `0x61`；
+- 没有的话运行 `python3 kb_indicator.py list --all`，列出系统所有 HID 设备及
+  usage page/usage，确认键盘的 raw HID 接口是不是 `usage_page=0xff60 usage=0x61`；
 - 确认刷的是带 VIA 的固件，不是 `OPENRGB_QMK=1` 的旧版；
 - 如果同时接了多块板，用 `--device 1209:5525` 或 TUI 里的 **Keyboard** 菜单指定。
+
+> Windows/macOS 上如果 hidapi 不返回 usage page，会自动逐个打开 HID 设备、
+  读 report descriptor 来识别（`list` 默认开启探测，`--no-probe` 可关闭）。
 
 ### VIA / OpenRGB 同时打开时控制不灵
 
@@ -441,11 +445,25 @@ export KB_INDICATOR_DEVICE=1234:5678
 
 现在默认走 Python `hid`（hidapi），在 Windows / macOS 上**免驱**：
 
-- **Windows**：`pip install hid` 后直接用系统的 HID 驱动，不需要 Zadig，
+- **Windows**：装好 HID 绑定后直接用系统 HID 驱动，不需要 Zadig，
   也不需要把接口换成 WinUSB。
 - **macOS**：同样免驱；`python3 kb_indicator.py status` 直接可用。
 - 两个平台都不需要 udev 规则；`python3 kb_indicator.py list` 也能自动发现键盘。
-- 只有在 `--backend pyusb` 回退时才需要 libusb（Windows 上要 Zadig）。
+
+Windows 上如果 `import hid` 报 `Unable to load any of the following libraries: ... hidapi.dll`，
+说明 apmorton 的 `hid` 包找不到原生 hidapi 库。推荐换用自带库的 `hidapi`：
+
+```bash
+python -m pip uninstall -y hid
+python -m pip install hidapi      # 模块名同样是 hid，本程序两种绑定都兼容
+```
+
+本程序同时兼容：
+
+- `hid`（apmorton/pyhidapi）：`hid.Device(path=...)`
+- `hidapi`（trezor/cython-hidapi）：`hid.device().open_path(...)`，Windows 免额外 DLL
+
+只有在 `--backend pyusb` 回退时才需要 libusb（Windows 上要 Zadig）。
 
 ### 让所有项目都能用（全局插件）
 
