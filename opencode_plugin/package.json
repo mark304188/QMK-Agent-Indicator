@@ -1,7 +1,7 @@
 {
   "name": "opencode-qmk-agent-indicator",
   "version": "0.1.0",
-  "description": "OpenCode plugin for QMK VIA keyboards, backed by qmk-agent-indicator-ts",
+  "description": "OpenCode plugin for QMK VIA keyboards (node-hid)",
   "type": "module",
   "license": "MIT",
   "exports": {
@@ -14,7 +14,7 @@
   ],
   "dependencies": {
     "@opencode/plugin": "latest",
-    "qmk-agent-indicator-ts": "file:../ts"
+    "node-hid": "^3.4.0"
   },
   "peerDependencies": {
     "@opentui/core": ">=0.6.6",

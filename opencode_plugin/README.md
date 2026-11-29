@@ -1,7 +1,7 @@
 # opencode-qmk-agent-indicator
 
 OpenCode 插件（server + TUI），把 QMK/VIA 键盘变成状态指示灯。
-VIA 控制层复用 `qmk-agent-indicator-ts`（`file:../ts`，node-hid）。
+自带 VIA 控制层（`src/via.ts`，node-hid），不依赖 Python。
 
 | 状态 | 默认灯光 |
 |---|---|
@@ -12,9 +12,18 @@ VIA 控制层复用 `qmk-agent-indicator-ts`（`file:../ts`，node-hid）。
 
 ## 安装
 
+在仓库根目录执行：
+
 ```bash
-cd ../ts && npm install
-cd ../opencode_plugin && npm install
+./install.sh
+```
+
+它会从 `ts/src/` 同步 `via.ts`、`config.ts`（生成文件，已 gitignore），
+然后安装本目录依赖。也可手动：
+
+```bash
+cp ../ts/src/{via,config}.ts src/
+npm install
 ```
 
 `opencode.jsonc`：
@@ -25,6 +34,9 @@ cd ../opencode_plugin && npm install
   "plugins": ["./opencode_plugin"]
 }
 ```
+
+> 本地未发布的包不要写裸包名，OpenCode 会尝试从 npm registry 安装。
+> 用相对路径加载。
 
 ## 使用
 
@@ -41,8 +53,10 @@ cd ../opencode_plugin && npm install
 ## 结构
 
 ```text
-src/index.ts   服务端：OpenCode 事件 → 状态 → qmk-agent-indicator-ts/via
+src/index.ts   服务端：OpenCode 事件 → 状态 → src/via.ts
 src/tui.ts     TUI：/indicator 菜单
+src/via.ts     VIA raw HID 传输（node-hid）
+src/config.ts  配置 + refresh
 ```
 
 日志：`/tmp/qmk-agent-indicator.log`（`QMK_AGENT_INDICATOR_DEBUG_LOG` 可改）。

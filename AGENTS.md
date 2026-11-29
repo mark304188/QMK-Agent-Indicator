@@ -18,8 +18,10 @@ python/               Python 控制脚本（备用）
 opencode_plugin/      OpenCode 插件（server + TUI）
   src/index.ts        服务端：事件 → 键盘状态
   src/tui.ts          TUI：/indicator 菜单、选择键盘
-  src/...             通过 qmk-agent-indicator-ts 依赖 ts/
+  src/via.ts          由 install.sh 从 ts/src 生成（gitignore）
+  src/config.ts       由 install.sh 从 ts/src 生成（gitignore）
 opencode.jsonc        plugins: ["./opencode_plugin"]
+install.sh            同步共享 TS 文件 + 安装依赖
 99-qmk-agent-indicator.rules, install_udev.sh   Linux hidraw 权限
 ```
 
@@ -29,7 +31,7 @@ opencode.jsonc        plugins: ["./opencode_plugin"]
 OpenCode events ──▶ opencode_plugin/src/index.ts
                         │ 读 .opencode/qmk-agent-indicator.json
                         ▼
-                qmk-agent-indicator-ts/via.ts (node-hid)
+                opencode_plugin/src/via.ts (node-hid)
                         ▼
                     /dev/hidraw* / HID
 ```
@@ -140,10 +142,14 @@ TS 与 Python 共用该格式；移植到其他 agent 时保持格式不变即�
 
 ---
 
-## 5. TS 控制层（`ts/src`）
+## 5. TS 控制层（`ts/src`，插件内同源副本）
+
+`ts/` 是唯一来源；`opencode_plugin/src/via.ts` 和 `config.ts` 由
+`install.sh` 复制生成（已 gitignore），供插件本地加载使用。
+修改控制层时只改 `ts/src/`，然后重新运行 `./install.sh --sync-only`。
 
 ```ts
-import { ViaKeyboard, listViaDevices } from "qmk-agent-indicator-ts/via"
+import { ViaKeyboard, listViaDevices } from "./via.ts"
 
 const kb = await ViaKeyboard.open("1209:5525") // 省略 = 自动
 await kb.apply({ effect: 20, hue: 170, sat: 255, brightness: 128, speed: 64 })
@@ -152,7 +158,7 @@ await kb.close()
 
 - `via.ts`：`HIDAsync`，写 `[report 0] + 32B`，读 32B；channel `2 → 3` 回退
 - `config.ts`：默认配置、读写、refresh、`loadState`
-- `cli.ts`：`list/status/state/apply/busy|waiting|done|error|off`
+- `cli.ts`（仅 `ts/`）：`list/status/state/apply/busy|waiting|done|error|off`
 
 限制：TS 版按 32 字节报告工作，且只按 usage page 识别设备；
 Python 版额外支持 64 字节和 report descriptor 探测。
@@ -160,6 +166,14 @@ Python 版额外支持 64 字节和 report descriptor 探测。
 ---
 
 ## 6. 部署
+
+### 一键安装
+
+```bash
+./install.sh              # 同步 ts -> plugin + 安装两边依赖
+./install.sh --sync-only  # 只同步 ts/src/{via,config}.ts
+./install.sh --deps-only  # 只 npm install
+```
 
 ### TS 控制脚本
 
@@ -171,7 +185,7 @@ node --experimental-strip-types ts/src/cli.ts list
 ### OpenCode 插件
 
 ```bash
-cd opencode_plugin && npm install   # 链接 file:../ts
+./install.sh
 ```
 
 `opencode.jsonc`：
@@ -180,6 +194,9 @@ cd opencode_plugin && npm install   # 链接 file:../ts
 { "$schema": "https://opencode.ai/config.json",
   "plugins": ["./opencode_plugin"] }
 ```
+
+> `plugins` 里写裸包名时 OpenCode 会尝试从 npm registry 安装；
+> 本地未发布包必须用 `./opencode_plugin` 路径加载。
 
 `node-hid` 需要目标运行时（OpenCode 的 Bun）支持 N-API；已在本机验证。
 

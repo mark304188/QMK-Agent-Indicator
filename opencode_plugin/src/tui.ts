@@ -9,7 +9,7 @@
 
 import { Plugin } from "@opencode/plugin/tui"
 
-import { ViaKeyboard, listViaDevices } from "qmk-agent-indicator-ts/via"
+import { ViaKeyboard, listViaDevices } from "./via.ts"
 import {
   DEFAULT_CONFIG,
   STATE_LABELS,
@@ -21,7 +21,7 @@ import {
   writeConfig,
   type Config,
   type StateName,
-} from "qmk-agent-indicator-ts/config"
+} from "./config.ts"
 
 type ColorValue = { hue: number; sat: number }
 type ColorChoice = ColorValue | "custom"

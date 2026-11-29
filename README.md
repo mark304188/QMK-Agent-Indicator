@@ -17,17 +17,33 @@
 
 ---
 
+## 安装
+
+```bash
+./install.sh
+```
+
+脚本会：
+
+- 把 `ts/src/{via,config}.ts` 同步到 `opencode_plugin/src/`（生成文件，已 gitignore）
+- 在 `ts/` 和 `opencode_plugin/` 安装 npm 依赖
+
+Linux 再执行 `sudo ./install_udev.sh` 并拔插键盘。
+只同步文件或只装依赖：`./install.sh --sync-only` / `--deps-only`。
+
 ## 目录
 
 ```text
-ts/                   纯 TypeScript 控制脚本（via / config / cli）
+ts/                   纯 TypeScript 控制脚本（via / config / cli，单一来源）
 python/               Python 控制脚本（备用）
-opencode_plugin/      OpenCode 插件（server + TUI，依赖 ts/）
+opencode_plugin/      OpenCode 插件（server + TUI）
 opencode.jsonc        让 OpenCode 加载插件
+install.sh            同步共享 TS 文件 + 安装依赖
 99-qmk-agent-indicator.rules, install_udev.sh   Linux hidraw 权限
 ```
 
-三个目录互相独立；插件通过 `qmk-agent-indicator-ts`（`file:../ts`）复用 TS 控制层。
+`opencode_plugin/src/via.ts`、`config.ts` 由 `install.sh` 从 `ts/src/` 生成，
+仓库里不保存重复副本；插件用本地路径 `./opencode_plugin` 加载。
 
 ---
 
@@ -66,9 +82,12 @@ try {
 
 ## 2. OpenCode 插件
 
+在仓库根目录执行 `./install.sh` 即可（同步共享文件 + 安装依赖）。
+手动方式：
+
 ```bash
-cd opencode_plugin
-npm install          # 会把 file:../ts 链接进 node_modules
+cp ts/src/{via,config}.ts opencode_plugin/src/
+cd opencode_plugin && npm install
 ```
 
 `opencode.jsonc`：
@@ -79,6 +98,9 @@ npm install          # 会把 file:../ts 链接进 node_modules
   "plugins": ["./opencode_plugin"]
 }
 ```
+
+> `plugins` 里写裸包名时，OpenCode 会尝试从 npm registry 安装；
+> 本地未发布的包请用 `./opencode_plugin` 这样的路径加载。
 
 命令面板执行 `QMK-Agent-Indicator: configure`，或斜杠命令 `/indicator`：
 
