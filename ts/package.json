@@ -1,0 +1,23 @@
+{
+  "name": "qmk-agent-indicator-ts",
+  "version": "0.1.0",
+  "description": "Pure-TypeScript QMK VIA raw HID host control (node-hid)",
+  "type": "module",
+  "license": "MIT",
+  "exports": {
+    "./via": "./src/via.ts",
+    "./config": "./src/config.ts",
+    "./cli": "./src/cli.ts"
+  },
+  "files": [
+    "src"
+  ],
+  "scripts": {
+    "cli": "node --experimental-strip-types src/cli.ts",
+    "list": "node --experimental-strip-types src/cli.ts list",
+    "status": "node --experimental-strip-types src/cli.ts status"
+  },
+  "dependencies": {
+    "node-hid": "^3.4.0"
+  }
+}

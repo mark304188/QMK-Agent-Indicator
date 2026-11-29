@@ -17,8 +17,8 @@ import { execFile } from "node:child_process"
 import { appendFileSync, mkdirSync, watch, type FSWatcher } from "node:fs"
 import { join } from "node:path"
 
-import { ViaKeyboard } from "./via.ts"
-import { loadState, type StateName } from "./config.ts"
+import { ViaKeyboard } from "qmk-agent-indicator-ts/via"
+import { loadState, type StateName } from "qmk-agent-indicator-ts/config"
 
 const ERROR_TTL_MS = 30_000
 

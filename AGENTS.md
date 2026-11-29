@@ -1,42 +1,52 @@
 # AGENTS.md
 
-本文件说明 **QMK-Agent-Indicator** 这个项目的组件职责、TUI 菜单逻辑和部署方式，
+本文件说明 **QMK-Agent-Indicator** 的架构、TUI 菜单逻辑和部署方式，
 面向要修改、移植或复用到其他 coding agent 的开发者/agent。
 
 ---
 
-## 1. 组件职责
+## 1. 项目结构
 
-| 文件 | 角色 |
-|---|---|
-| `qmk_agent_indicator.py` | 与 agent 无关的本机程序：通过 VIA raw HID 控制键盘 |
-| `.opencode/plugins/qmk-agent-indicator/index.ts` | OpenCode 服务端插件：监听事件 → 调 `qmk_agent_indicator.py state` |
-| `.opencode/plugins/qmk-agent-indicator/tui.ts` | OpenCode TUI 插件：`/indicator` 菜单、选择键盘、写配置 |
-| `.opencode/qmk-agent-indicator.json` | 三种/四种状态 + 选中键盘的配置 |
-| `.opencode/qmk-agent-indicator.refresh` | TUI 通知服务端“立即恢复真实状态”的信号文件 |
-| `99-qmk-agent-indicator.rules` / `install_udev.sh` | Linux hidraw 权限（可选，不是 USB 规则） |
-
-**唯一对外接口**：
-
-```bash
-python3 qmk_agent_indicator.py state busy|waiting|done|error
+```text
+ts/                   纯 TypeScript 控制层（主实现，node-hid）
+  src/via.ts          VIA raw HID 传输
+  src/config.ts       状态配置读写 + 刷新信号
+  src/cli.ts          命令行上位机
+python/               Python 控制脚本（备用）
+  qmk_agent_indicator.py
+  requirements.txt
+opencode_plugin/      OpenCode 插件（server + TUI）
+  src/index.ts        服务端：事件 → 键盘状态
+  src/tui.ts          TUI：/indicator 菜单、选择键盘
+  src/...             通过 qmk-agent-indicator-ts 依赖 ts/
+opencode.jsonc        plugins: ["./opencode_plugin"]
+99-qmk-agent-indicator.rules, install_udev.sh   Linux hidraw 权限
 ```
 
-任何 agent 只要能执行命令 / hook，都能复用它。
+数据流：
+
+```text
+OpenCode events ──▶ opencode_plugin/src/index.ts
+                        │ 读 .opencode/qmk-agent-indicator.json
+                        ▼
+                qmk-agent-indicator-ts/via.ts (node-hid)
+                        ▼
+                    /dev/hidraw* / HID
+```
+
+Python 版是独立备用路径，读取同一份配置、同样的状态名。
 
 ---
 
-## 2. TUI 菜单逻辑（`tui.ts`）
+## 2. TUI 菜单逻辑（`opencode_plugin/src/tui.ts`）
 
 ### 命令
 
 - 命令 id：`qmk-agent-indicator.configure`
 - 命令面板标题：`QMK-Agent-Indicator: configure`
-- 斜杠命令：**`/indicator`**（`/kb` 已废弃，不要再加回去）
+- 斜杠命令：**`/indicator`**
 
 ### 主菜单
-
-`/indicator` 打开一个 select，选项与含义：
 
 | 选项 | value | 行为 |
 |---|---|---|
@@ -46,54 +56,40 @@ python3 qmk_agent_indicator.py state busy|waiting|done|error
 | Error | `error` | 配置模型/MCP 错误状态 |
 | Keyboard: `<device\|auto-detect>` | `keyboard` | 列出兼容键盘并选择 |
 | Preview all | `preview` | 依次预览四种状态 |
-| Reset defaults | `reset` | 恢复默认灯光（保留 `device`） |
+| Reset defaults | `reset` | 恢复默认（保留 `device`） |
 
 ### 配置单个状态
 
 依次弹 select：
 
-1. **Effect**：`Knight 1(20)` / `Knight 2(21)` / `Breathing(2)` / `Solid(1)` / `Rainbow(5)` /
-   `Snake(14)` / `Christmas(22)` / `Gradient(23)` / `Test(34)` / `Alternating(35)` /
-   `Twinkle(36)` / `Off(0)`
+1. **Effect**：Knight 1(20) / Knight 2(21) / Breathing(2) / Solid(1) / Rainbow(5) /
+   Snake(14) / Christmas(22) / Gradient(23) / Test(34) / Alternating(35) /
+   Twinkle(36) / Off(0)
 2. **Color**：Blue(170) / Orange(21) / Green(85) / Red(0) / Yellow(43) / Cyan(128) /
-   Purple(213) / Magenta(234) / White(sat 0) / **Custom hue…**（再 prompt 输入 0-255）
+   Purple(213) / Magenta(234) / White(sat 0) / Custom hue…（prompt 0-255）
 3. **Brightness**：0 / 32 / 64 / 96 / 128 / 160 / 192 / 224 / 255
 4. **Speed**：0 / 32 / 64 / 96 / 128 / 160 / 192 / 224 / 255
 
-保存后：
-
-```text
-applyState(state)          # 立刻预览
-sleep(1200)
-requestRefresh(directory)  # 通知服务端恢复真实状态
-```
+保存后：`preview(state)` → 1.2s → `requestRefresh(directory)`。
 
 ### 选择键盘
 
-点击 `Keyboard` 后：
+`listViaDevices()` 直接调用 node-hid 枚举，不经过 Python。选项为
+`Auto-detect` + 每个 `product (VID:PID)`；选中后写 `config.device`。
 
-1. 运行 `python3 qmk_agent_indicator.py list --json` 拿到设备列表
-2. select 选项 = `Auto-detect` + 每个 `product (id)`
-3. 选中后写 `config.device`；选 Auto-detect 则删除该字段
+### 预览与恢复
 
-### Preview / Reset
+Preview 只临时改灯。恢复真实状态靠：
 
-- **Preview all**：按 `busy → waiting → done → error` 各预览 1.2 秒，最后 `requestRefresh`
-- **Reset defaults**：写回默认 states，**保留** 当前 `device`
+1. TUI 写 `.opencode/qmk-agent-indicator.refresh`
+2. 服务端 `fs.watch(.opencode/)` 看到 `qmk-agent-indicator.json` 或
+   `qmk-agent-indicator.refresh` 变化 → `refresh(directory, true)`
 
-### 恢复机制（重要）
-
-Preview 只是“临时改灯”。恢复真实状态靠两步：
-
-1. TUI 写 `.opencode/qmk-agent-indicator.refresh`（`requestRefresh`）
-2. 服务端插件 `fs.watch` `.opencode/`，看到 `qmk-agent-indicator.json` 或 `qmk-agent-indicator.refresh`
-   变化就 `request(desiredState(), true)`，重新按当前会话状态切灯
-
-因此改菜单后**不要让键盘停在预览状态**；预览结束必须触发 refresh。
+所以预览结束必须触发 refresh，不能让键盘停在预览状态。
 
 ---
 
-## 3. 服务端事件 → 状态映射（`index.ts`）
+## 3. 服务端事件映射（`opencode_plugin/src/index.ts`）
 
 状态优先级：**`error` > `waiting` > `busy` > `done`**
 
@@ -108,14 +104,14 @@ Preview 只是“临时改灯”。恢复真实状态靠两步：
 | `permission.asked` / `form.created` | `waiting` |
 | `permission.replied` / `form.replied` / `form.cancelled` | 移除对应 pending |
 
-其他机制：
+机制：
 
-- 子会话（subagent）也计数，子任务结束不会在父任务还在跑时提前变绿
-- `ERROR_TTL_MS = 30000`，每 5s 检查一次过期 error
-- `refresh()` 带 force：外部（TUI/手动）改过灯后，下个事件或 refresh 信号会自纠
-- 每次状态变化执行：`python3 <SCRIPT> state <name>`（走配置文件里的 device）
+- 子会话（subagent）也计数
+- `ERROR_TTL_MS = 30000`，每 5s 清理过期 error
+- 仅在状态变化 / 配置刷新 / 错误超时时重新 apply，避免动画反复重置
+- 初始同步：活动会话、表单、授权、MCP 状态（`opencode api` 辅助）
 
-日志：`/tmp/qmk_agent_indicator_plugin.log`（`QMK_AGENT_INDICATOR_DEBUG_LOG` 可改）
+日志：`/tmp/qmk-agent-indicator.log`（`QMK_AGENT_INDICATOR_DEBUG_LOG` 可改）
 
 ---
 
@@ -136,132 +132,127 @@ Preview 只是“临时改灯”。恢复真实状态靠两步：
 }
 ```
 
-- `device`：可选，`VID:PID` 或 `BUS:ADDR`；不填 = 自动检测第一个 VIA 键盘
-- `states`：每条含 `effect/hue/sat/brightness/speed`，范围 0-255
-- `qmk-agent-indicator.refresh`：内容随意（时间戳），存在或变更即触发刷新
+- `device`：可选，`VID:PID`；不填 = 自动选择第一个 VIA 键盘
+- `states`：`effect/hue/sat/brightness/speed`，范围 0-255
+- `.opencode/qmk-agent-indicator.refresh`：内容随意，变更即触发刷新
 
-若要在别的 agent 复用，保持这个文件格式不变，适配层只负责产生它。
+TS 与 Python 共用该格式；移植到其他 agent 时保持格式不变即可。
 
 ---
 
-## 5. 部署
+## 5. TS 控制层（`ts/src`）
 
-### 依赖按平台二选一（两个包模块名都叫 `hid`，不能共存）
+```ts
+import { ViaKeyboard, listViaDevices } from "qmk-agent-indicator-ts/via"
+
+const kb = await ViaKeyboard.open("1209:5525") // 省略 = 自动
+await kb.apply({ effect: 20, hue: 170, sat: 255, brightness: 128, speed: 64 })
+await kb.close()
+```
+
+- `via.ts`：`HIDAsync`，写 `[report 0] + 32B`，读 32B；channel `2 → 3` 回退
+- `config.ts`：默认配置、读写、refresh、`loadState`
+- `cli.ts`：`list/status/state/apply/busy|waiting|done|error|off`
+
+限制：TS 版按 32 字节报告工作，且只按 usage page 识别设备；
+Python 版额外支持 64 字节和 report descriptor 探测。
+
+---
+
+## 6. 部署
+
+### TS 控制脚本
 
 ```bash
-# Linux：apmorton hid（hidraw），需要 hidraw 权限
+cd ts && npm install
+node --experimental-strip-types ts/src/cli.ts list
+```
+
+### OpenCode 插件
+
+```bash
+cd opencode_plugin && npm install   # 链接 file:../ts
+```
+
+`opencode.jsonc`：
+
+```jsonc
+{ "$schema": "https://opencode.ai/config.json",
+  "plugins": ["./opencode_plugin"] }
+```
+
+`node-hid` 需要目标运行时（OpenCode 的 Bun）支持 N-API；已在本机验证。
+
+### Python 备用
+
+```bash
+# Linux
 sudo apt install libhidapi-hidraw0
-python3 -m pip install hid
-
-# Windows / macOS：trezor hidapi（自带库，免驱）
-python3 -m pip install hidapi
+cd python && python3 -m pip install -r requirements.txt
+# Windows / macOS
+cd python && python3 -m pip install hidapi
+python3 python/qmk_agent_indicator.py state busy
 ```
 
-### Linux（本机）
+两个 HID 包模块名都叫 `hid`，不能共存：Linux `hid`，Windows/macOS `hidapi`。
+
+### Linux hidraw 权限
 
 ```bash
-python3 -m pip install -r requirements.txt   # 按平台标记自动选 hid / hidapi
-# 仅当 hidraw 权限不足时才需要（这不是 USB 规则）：
 sudo ./install_udev.sh
-# 拔插键盘
-python3 qmk_agent_indicator.py list
+# 或：python3 python/qmk_agent_indicator.py list --udev | sudo tee /etc/udev/rules.d/99-qmk-agent-indicator.rules
 ```
-
-其他厂商键盘：`python3 qmk_agent_indicator.py list --udev` 生成 hidraw 规则再加。
-
-后端说明：
-
-- Linux 用 `hid`（apmorton）走 hidraw，只需 **hidraw 规则**
-- Windows/macOS 用 `hidapi`（trezor）自带库，**不需要任何规则**
-- 两个包模块名都是 `hid`，装错会互相覆盖；先 `pip uninstall -y hid hidapi` 再按平台装一个
-- `--backend pyusb` 才用 libusb / USB 规则
-
-### 在 OpenCode 里启用
-
-- 项目级：插件放 `.opencode/plugins/qmk-agent-indicator/`，自动加载
-- 全局：
-
-  ```bash
-  cp -r .opencode/plugins/qmk-agent-indicator ~/.config/opencode/local-plugins/
-  ```
-
-  `~/.config/opencode/opencode.jsonc`：
-
-  ```jsonc
-  { "plugins": ["~/.config/opencode/local-plugins/qmk-agent-indicator"] }
-  ```
-
-  并设 `QMK_AGENT_INDICATOR_SCRIPT=/path/to/qmk_agent_indicator.py`
-- 改完插件用 `/reload` 或 `opencode service restart`
 
 ### 环境变量
 
 | 变量 | 作用 |
 |---|---|
-| `QMK_AGENT_INDICATOR_PYTHON` | Python 可执行文件（默认 `python3`） |
-| `QMK_AGENT_INDICATOR_SCRIPT` | `qmk_agent_indicator.py` 路径（默认插件相对路径） |
-| `QMK_AGENT_INDICATOR_DEVICE` | 默认设备 `VID:PID` / `BUS:ADDR` / `/dev/hidrawN` |
-| `QMK_AGENT_INDICATOR_BACKEND` | 传输后端 `auto`（默认，hidapi 优先）/ `hidapi` / `pyusb` |
-| `QMK_AGENT_INDICATOR_OPENCODE` | `opencode` 可执行文件（初始同步用） |
 | `QMK_AGENT_INDICATOR_DEBUG_LOG` | 插件日志路径 |
-
-### 键盘兼容性
-
-- 识别方式：`hid.enumerate()` 里 `usage_page == 0xFF60 && usage == 0x61`；
-  Linux 上再用 sysfs 补充 bus/address/report_size
-- 回退：若枚举没有 usage 信息（部分 Windows hidapi），逐个打开 HID 设备、
-  读 report descriptor 检测 VIA 签名（`list` 默认开启；`list --all` 打印全部 HID）
-- 自动适配：报告长度 32/64（从 report descriptor 解析）；channel `2`（rgblight）→ `3`（rgb_matrix）回退
-- 效果编号沿用 QMK rgblight 顺序；不同固件可能要改 `EFFECTS` / 用 `apply --effect` 试
-- 后端：`auto`（默认用已安装的 `hid`，缺失时 pyusb）/ `hidapi` / `pyusb`
-- hid 绑定兼容两种：`hid`（apmorton，`Device(path=)`，Linux/hidraw）和
-  `hidapi`（trezor，`device().open_path()`，Windows/macOS 免驱）
-- 两个包模块名都叫 `hid`，不能共存；装错会互相覆盖，
-  按平台二选一（Linux `hid` / Windows+macOS `hidapi`）
+| `QMK_AGENT_INDICATOR_OPENCODE` | `opencode` 可执行文件（初始同步用） |
+| `QMK_AGENT_INDICATOR_DEVICE` | Python 版默认设备 |
+| `QMK_AGENT_INDICATOR_BACKEND` | Python 版 `auto` / `hidapi` / `pyusb` |
 
 ---
 
-## 6. 复用到其他 coding agent
+## 7. 复用到其他 coding agent
 
-核心思想：**键盘端不动，只写一个薄适配层**。
+键盘端不动，只写薄适配层：
 
 ```text
-agent 事件/状态  ──映射──▶  python3 qmk_agent_indicator.py state <busy|waiting|done|error>
+agent 事件/状态 ──▶ qmk-agent-indicator-ts/via（或 python CLI state）
 ```
 
-移植清单：
+映射：
 
-1. 确认该 agent 能跑命令或有 hook / 事件
-2. 运行/开始 → `state busy`
-3. 等待用户输入/授权 → `state waiting`
-4. API 错误 / retry → `state error`；恢复 → `state busy`
-5. 任务结束 → `state done`
-6. 若该 agent 有 TUI/配置界面，照抄 `tui.ts` 的菜单逻辑，只改“设备列表 + 写配置 + refresh”
-7. 没有 TUI 就跳过，直接编辑 `.opencode/qmk-agent-indicator.json` 或传 `--device`
-
-`qmk_agent_indicator.py watch`（轮询 OpenCode `/api/session/active`、`/api/form`、
-`/api/permission/request`、`/api/mcp`）只适用于 OpenCode；其他 agent 建议用事件/hook。
+1. 运行/开始 → `busy`
+2. 等待用户输入/授权 → `waiting`
+3. API 错误 / retry → `error`；恢复 → `busy`
+4. 任务结束 → `done`
+5. 有 TUI 就照抄 `opencode_plugin/src/tui.ts` 的菜单逻辑
+6. 没有 TUI 就直接编辑 `.opencode/qmk-agent-indicator.json` 或传设备参数
 
 ---
 
-## 7. 常用命令
+## 8. 常用命令
 
 ```bash
-python3 qmk_agent_indicator.py list                 # 兼容键盘
-python3 qmk_agent_indicator.py list --json          # TUI 用
-python3 qmk_agent_indicator.py list --udev          # 生成 udev 规则
-python3 qmk_agent_indicator.py status               # 当前灯光
-python3 qmk_agent_indicator.py state busy|waiting|done|error
-python3 qmk_agent_indicator.py apply --effect knight1 --color blue --speed 128
-python3 qmk_agent_indicator.py status --backend hidapi|pyusb  # 指定后端（默认 auto→hidapi）
-python3 qmk_agent_indicator.py busy|waiting|error|done|off   # 手动默认值
-python3 qmk_agent_indicator.py <cmd> --dry-run      # 只打印 VIA 数据包
-tail -f /tmp/qmk_agent_indicator_plugin.log         # 插件日志
+# TS
+node --experimental-strip-types ts/src/cli.ts list
+node --experimental-strip-types ts/src/cli.ts status
+node --experimental-strip-types ts/src/cli.ts state busy|waiting|done|error
+node --experimental-strip-types ts/src/cli.ts apply --effect knight1 --color blue
+
+# Python
+python3 python/qmk_agent_indicator.py list
+python3 python/qmk_agent_indicator.py state busy
+
+# 日志
+tail -f /tmp/qmk-agent-indicator.log
 ```
 
 排错顺序：
 
-1. `python3 qmk_agent_indicator.py list` 有没有识别到设备
-2. `python3 qmk_agent_indicator.py status` 是否权限/通信正常
-3. 看 `/tmp/qmk_agent_indicator_plugin.log` 有没有 `event ...` → `run ...`
+1. `list` 是否识别到设备
+2. `status` 是否权限/通信正常
+3. 看 `/tmp/qmk-agent-indicator.log` 是否有 `applied ...`
 4. 确认 TUI 菜单里 **Keyboard** 选的是正确设备

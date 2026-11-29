@@ -227,7 +227,9 @@ DEFAULT_STATES = {
     },
 }
 
-CONFIG_PATH = Path(__file__).resolve().parent / ".opencode" / "qmk-agent-indicator.json"
+# The script lives in <project>/python/, so resolve the config from the
+# current project directory (run from the repo root or pass --config).
+CONFIG_PATH = Path.cwd() / ".opencode" / "qmk-agent-indicator.json"
 
 
 # ---------------------------------------------------------------------------
@@ -239,14 +241,15 @@ class ViaError(RuntimeError):
 
 
 def permission_hint() -> str:
-    here = Path(__file__).resolve().parent
+    script_dir = Path(__file__).resolve().parent
+    root = script_dir.parent
     return (
         "hidraw 权限不足（Access denied）。\n"
         "程序用 hidapi 访问 /dev/hidraw*，不需要 libusb / USB rule。\n"
         "如果你的系统没有默认放开 hidraw，装这个 hidraw-only 规则并拔插键盘：\n"
-        f"  sudo {here / 'install_udev.sh'}\n"
+        f"  sudo {root / 'install_udev.sh'}\n"
         "或者：\n"
-        f"  python3 {here / 'qmk_agent_indicator.py'} list --udev | sudo tee /etc/udev/rules.d/99-qmk-agent-indicator.rules\n"
+        f"  python3 {script_dir / 'qmk_agent_indicator.py'} list --udev | sudo tee /etc/udev/rules.d/99-qmk-agent-indicator.rules\n"
         "  sudo udevadm control --reload-rules\n"
         "  sudo udevadm trigger\n"
         "（当前用户一般需要在 plugdev 组里。）"
