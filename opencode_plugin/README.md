@@ -15,7 +15,7 @@ OpenCode 插件（server + TUI），把 QMK/VIA 键盘变成状态指示灯。
 在仓库根目录执行：
 
 ```bash
-./install.sh
+./install.sh opencode
 ```
 
 它会从 `ts/src/` 同步 `via.ts`、`config.ts`（生成文件，已 gitignore），

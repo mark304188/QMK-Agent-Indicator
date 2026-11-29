@@ -21,7 +21,8 @@ opencode_plugin/      OpenCode 插件（server + TUI）
   src/via.ts          由 install.sh 从 ts/src 生成（gitignore）
   src/config.ts       由 install.sh 从 ts/src 生成（gitignore）
 opencode.jsonc        plugins: ["./opencode_plugin"]
-install.sh            同步共享 TS 文件 + 安装依赖
+install.sh            同步共享 TS 文件 + 安装依赖（agent 参数）
+.opencode/            运行时配置/刷新信号（gitignore，不随仓库分发）
 99-qmk-agent-indicator.rules, install_udev.sh   Linux hidraw 权限
 ```
 
@@ -170,10 +171,13 @@ Python 版额外支持 64 字节和 report descriptor 探测。
 ### 一键安装
 
 ```bash
-./install.sh              # 同步 ts -> plugin + 安装两边依赖
-./install.sh --sync-only  # 只同步 ts/src/{via,config}.ts
-./install.sh --deps-only  # 只 npm install
+./install.sh              # 只装控制脚本（ts 依赖）
+./install.sh opencode     # + OpenCode 插件（同步共享文件 + 依赖）
+./install.sh opencode --sync-only
+./install.sh opencode --deps-only
 ```
+
+未来接入其他 agent 时新增一个 agent 参数/分支，控制层保持不变。
 
 ### TS 控制脚本
 
@@ -185,7 +189,7 @@ node --experimental-strip-types ts/src/cli.ts list
 ### OpenCode 插件
 
 ```bash
-./install.sh
+./install.sh opencode
 ```
 
 `opencode.jsonc`：

@@ -20,16 +20,19 @@
 ## 安装
 
 ```bash
-./install.sh
+./install.sh              # 只装控制脚本（ts 依赖）
+./install.sh opencode     # 额外安装 OpenCode 插件
 ```
 
-脚本会：
+`opencode` 参数会：
 
 - 把 `ts/src/{via,config}.ts` 同步到 `opencode_plugin/src/`（生成文件，已 gitignore）
-- 在 `ts/` 和 `opencode_plugin/` 安装 npm 依赖
+- 在 `opencode_plugin/` 安装 npm 依赖
+
+只同步文件或只装依赖：`./install.sh opencode --sync-only` / `--deps-only`。
+未来接入其他 coding agent 时新增 agent 参数即可，控制层不变。
 
 Linux 再执行 `sudo ./install_udev.sh` 并拔插键盘。
-只同步文件或只装依赖：`./install.sh --sync-only` / `--deps-only`。
 
 ## 目录
 
@@ -38,7 +41,8 @@ ts/                   纯 TypeScript 控制脚本（via / config / cli，单一�
 python/               Python 控制脚本（备用）
 opencode_plugin/      OpenCode 插件（server + TUI）
 opencode.jsonc        让 OpenCode 加载插件
-install.sh            同步共享 TS 文件 + 安装依赖
+install.sh            同步共享 TS 文件 + 安装依赖（agent 参数）
+.opencode/            运行时配置/刷新信号（gitignore，不随仓库分发）
 99-qmk-agent-indicator.rules, install_udev.sh   Linux hidraw 权限
 ```
 
@@ -82,7 +86,7 @@ try {
 
 ## 2. OpenCode 插件
 
-在仓库根目录执行 `./install.sh` 即可（同步共享文件 + 安装依赖）。
+在仓库根目录执行 `./install.sh opencode` 即可（同步共享文件 + 安装依赖）。
 手动方式：
 
 ```bash

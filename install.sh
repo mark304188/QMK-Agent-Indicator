@@ -1,18 +1,53 @@
 #!/usr/bin/env bash
 # QMK-Agent-Indicator installer.
 #
-# ts/src is the single source of truth for the VIA control layer. This script
-# copies the shared modules into opencode_plugin/src (so OpenCode can load the
-# plugin by local path) and installs npm dependencies.
+# ts/src is the single source of truth for the VIA control layer. The optional
+# agent argument installs the integration for that coding agent:
 #
-# Usage:
-#   ./install.sh              # sync shared files + npm install
-#   ./install.sh --sync-only  # only copy ts/src/{via,config}.ts
-#   ./install.sh --deps-only  # only npm install
+#   ./install.sh              # control scripts only (ts dependencies)
+#   ./install.sh opencode     # + OpenCode plugin (sync shared files, npm install)
+#   ./install.sh opencode --sync-only
+#   ./install.sh opencode --deps-only
+#
+# Future agents can be added as new cases without touching the control layer.
 set -euo pipefail
 
 root="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
 shared=(via.ts config.ts)
+
+usage() {
+    cat <<'EOF'
+Usage: ./install.sh [opencode] [--sync-only|--deps-only]
+
+  (no agent)   install control scripts (ts dependencies)
+  opencode     also install the OpenCode plugin integration
+  --sync-only  only sync ts/src/{via,config}.ts into the agent plugin
+  --deps-only  only install npm dependencies
+EOF
+}
+
+agent=""
+mode="all"
+for arg in "$@"; do
+    case "$arg" in
+        opencode) agent="opencode" ;;
+        --sync-only) mode="sync" ;;
+        --deps-only) mode="deps" ;;
+        -h|--help) usage; exit 0 ;;
+        *)
+            echo "unknown argument: $arg" >&2
+            usage >&2
+            exit 2
+            ;;
+    esac
+done
+
+require_npm() {
+    if ! command -v npm >/dev/null 2>&1; then
+        echo "npm not found; install Node.js/npm first" >&2
+        exit 1
+    fi
+}
 
 sync_shared() {
     for file in "${shared[@]}"; do
@@ -21,40 +56,35 @@ sync_shared() {
     done
 }
 
-install_deps() {
-    if ! command -v npm >/dev/null 2>&1; then
-        echo "npm not found; install Node.js/npm first" >&2
-        exit 1
-    fi
-
-    echo "[1/2] ts dependencies"
+install_ts() {
+    require_npm
+    echo "[ts] dependencies"
     (cd "$root/ts" && npm install --no-audit --no-fund)
+}
 
-    echo "[2/2] opencode_plugin dependencies"
+install_opencode() {
+    require_npm
+    echo "[opencode] plugin dependencies"
     (cd "$root/opencode_plugin" && npm install --legacy-peer-deps --no-audit --no-fund)
 }
 
-mode="all"
-case "${1:-}" in
-    --sync-only) mode="sync" ;;
-    --deps-only) mode="deps" ;;
-    "") ;;
-    *)
-        echo "unknown option: $1" >&2
-        echo "usage: $0 [--sync-only|--deps-only]" >&2
-        exit 2
-        ;;
-esac
-
 echo "QMK-Agent-Indicator install ($root)"
+[[ -n "$agent" ]] && echo "agent: $agent"
 
 if [[ "$mode" == "all" || "$mode" == "sync" ]]; then
-    echo "[sync] shared TS modules"
-    sync_shared
+    if [[ "$agent" == "opencode" ]]; then
+        echo "[sync] shared TS modules -> opencode_plugin"
+        sync_shared
+    else
+        echo "[sync] skipped (pass 'opencode' to install the OpenCode plugin)"
+    fi
 fi
 
 if [[ "$mode" == "all" || "$mode" == "deps" ]]; then
-    install_deps
+    install_ts
+    if [[ "$agent" == "opencode" ]]; then
+        install_opencode
+    fi
 fi
 
 cat <<'EOF'
@@ -63,7 +93,7 @@ Done.
 
 Next:
   1. Linux only: sudo ./install_udev.sh   (hidraw permission, then replug)
-  2. opencode.jsonc:  "plugins": ["./opencode_plugin"]
+  2. OpenCode:   "plugins": ["./opencode_plugin"] in opencode.jsonc
   3. reload OpenCode: /reload or `opencode service restart`
 
 Verify:
