@@ -15,6 +15,10 @@
 兼容实现 VIA raw HID 的 QMK 键盘（usage page `0xFF60` / usage `0x61`）。
 验证过的固件：[mark304188/ch552-qmk](https://github.com/mark304188/ch552-qmk)。
 
+<p align="center">
+  <img src="Demo.gif" alt="QMK-Agent-Indicator demo" width="484">
+</p>
+
 ---
 
 ## 安装
