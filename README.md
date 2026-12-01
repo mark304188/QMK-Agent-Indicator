@@ -26,15 +26,20 @@ OpenCode 与 DSH 各有插件版：前者跑在 agent 进程内，后者是纯�
 ## 安装
 
 ```bash
-./install.sh              # 只装控制脚本（ts 依赖）
-./install.sh opencode     # 额外安装 OpenCode 插件
+./install.sh                    # 只装控制脚本（ts 依赖）
+./install.sh opencode           # 安装 OpenCode 插件（默认全局）
+./install.sh opencode --local   # 只给当前项目安装
 ```
 
-`opencode` 参数会：
+`opencode` 默认会：
 
 - 把 `ts/src/{via,config}.ts` 同步到 `opencode_plugin/src/`（生成文件，已 gitignore）
-- 在 `opencode_plugin/` 安装 npm 依赖
+- 把插件复制到 `~/.config/opencode/local-plugins/qmk-agent-indicator`
+- 安装插件依赖，并把 `"./local-plugins/qmk-agent-indicator"` 写入全局
+  `~/.config/opencode/opencode.json`
 
+这样**所有 OpenCode 项目**都会加载这个插件。`--local` 则写入项目
+`opencode.jsonc`，只对当前项目生效。
 只同步文件或只装依赖：`./install.sh opencode --sync-only` / `--deps-only`。
 未来接入其他 coding agent 时新增 agent 参数即可，控制层不变。
 DSH 网页插件无需安装脚本，在 DSH 插件管理器里安装本地路径即可（见下文第 3 节）。
@@ -48,14 +53,14 @@ ts/                   纯 TypeScript 控制脚本（via / config / cli，单一�
 python/               Python 控制脚本（备用）
 opencode_plugin/      OpenCode 插件（server + TUI）
 dsh_plugin/           DSH 网页插件（纯前端，WebHID，无构建）
-opencode.jsonc        让 OpenCode 加载插件
 install.sh            同步共享 TS 文件 + 安装依赖（agent 参数）
 .opencode/            运行时配置/刷新信号（gitignore，不随仓库分发）
 99-qmk-agent-indicator.rules, install_udev.sh   Linux hidraw 权限
 ```
 
 `opencode_plugin/src/via.ts`、`config.ts` 由 `install.sh` 从 `ts/src/` 生成，
-仓库里不保存重复副本；插件用本地路径 `./opencode_plugin` 加载。
+仓库里不保存重复副本。默认安装会把插件放到全局
+`~/.config/opencode/local-plugins/qmk-agent-indicator`，无需项目内配置。
 
 ---
 
@@ -94,25 +99,28 @@ try {
 
 ## 2. OpenCode 插件
 
-在仓库根目录执行 `./install.sh opencode` 即可（同步共享文件 + 安装依赖）。
-手动方式：
+默认**全局安装**（所有项目生效）：
 
 ```bash
-cp ts/src/{via,config}.ts opencode_plugin/src/
-cd opencode_plugin && npm install
+./install.sh opencode
 ```
 
-`opencode.jsonc`：
+脚本会：
 
-```jsonc
-{
-  "$schema": "https://opencode.ai/config.json",
-  "plugins": ["./opencode_plugin"]
-}
+- 把插件复制到 `~/.config/opencode/local-plugins/qmk-agent-indicator`
+- 在 `~/.config/opencode/opencode.json` 的 `plugins` 中加入
+  `"./local-plugins/qmk-agent-indicator"`
+
+只给当前项目安装：
+
+```bash
+./install.sh opencode --local
 ```
 
-> `plugins` 里写裸包名时，OpenCode 会尝试从 npm registry 安装；
-> 本地未发布的包请用 `./opencode_plugin` 这样的路径加载。
+它会同步共享文件、安装依赖并生成项目 `opencode.jsonc`（已 gitignore）。
+
+> 手动安装时注意：本地未发布的包不要写裸包名，OpenCode 会去 npm registry 安装；
+> 用本地路径引用。
 
 命令面板执行 `QMK-Agent-Indicator: configure`，或斜杠命令 `/indicator`：
 

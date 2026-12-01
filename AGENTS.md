@@ -24,7 +24,6 @@ dsh_plugin/           DSH 网页插件（纯前端，WebHID，无构建）
   client.js           浏览器 bundle：状态机 + VIA over WebHID + UI
   index.js            host 侧空桩（纯前端插件）
   test/smoke.mjs      无头冒烟测试（stub WebHID，36 项断言）
-opencode.jsonc        plugins: ["./opencode_plugin"]
 install.sh            同步共享 TS 文件 + 安装依赖（agent 参数）
 .opencode/            运行时配置/刷新信号（gitignore，不随仓库分发）
 99-qmk-agent-indicator.rules, install_udev.sh   Linux hidraw 权限
@@ -188,13 +187,17 @@ Python 版额外支持 64 字节和 report descriptor 探测。
 ### 一键安装
 
 ```bash
-./install.sh              # 只装控制脚本（ts 依赖）
-./install.sh opencode     # + OpenCode 插件（同步共享文件 + 依赖）
+./install.sh                    # 只装控制脚本（ts 依赖）
+./install.sh opencode           # OpenCode 插件，默认全局（所有项目）
+./install.sh opencode --local   # 只装到当前项目
 ./install.sh opencode --sync-only
 ./install.sh opencode --deps-only
 ```
 
-未来接入其他 agent 时新增一个 agent 参数/分支，控制层保持不变。
+全局安装会复制到 `~/.config/opencode/local-plugins/qmk-agent-indicator`，
+并把 `"./local-plugins/qmk-agent-indicator"` 写入全局
+`~/.config/opencode/opencode.json`。未来接入其他 agent 时新增一个
+agent 参数/分支，控制层保持不变。
 
 ### TS 控制脚本
 
@@ -206,19 +209,17 @@ node --experimental-strip-types ts/src/cli.ts list
 ### OpenCode 插件
 
 ```bash
-./install.sh opencode
+./install.sh opencode           # 默认全局（所有项目）
+./install.sh opencode --local   # 只装当前项目
 ```
 
-`opencode.jsonc`：
+全局安装：
 
-```jsonc
-{ "$schema": "https://opencode.ai/config.json",
-  "plugins": ["./opencode_plugin"] }
-```
+- 插件目录：`~/.config/opencode/local-plugins/qmk-agent-indicator`
+- 全局配置：`~/.config/opencode/opencode.json` 的 `plugins`
+  加入 `"./local-plugins/qmk-agent-indicator"`
 
-> `plugins` 里写裸包名时 OpenCode 会尝试从 npm registry 安装；
-> 本地未发布包必须用 `./opencode_plugin` 路径加载。
-
+`--local` 会生成项目 `opencode.jsonc`（gitignore），只对当前项目生效。
 `node-hid` 需要目标运行时（OpenCode 的 Bun）支持 N-API；已在本机验证。
 
 ### Python 备用

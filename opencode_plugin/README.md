@@ -12,31 +12,31 @@ OpenCode 插件（server + TUI），把 QMK/VIA 键盘变成状态指示灯。
 
 ## 安装
 
-在仓库根目录执行：
+在仓库根目录执行（默认全局安装，所有项目生效）：
 
 ```bash
 ./install.sh opencode
 ```
 
-它会从 `ts/src/` 同步 `via.ts`、`config.ts`（生成文件，已 gitignore），
-然后安装本目录依赖。也可手动：
+它会把插件复制到 `~/.config/opencode/local-plugins/qmk-agent-indicator`，
+安装依赖，并把 `"./local-plugins/qmk-agent-indicator"` 写入全局
+`~/.config/opencode/opencode.json`。
+
+只给当前项目：
+
+```bash
+./install.sh opencode --local
+```
+
+会生成项目 `opencode.jsonc`（已 gitignore）。也可手动：
 
 ```bash
 cp ../ts/src/{via,config}.ts src/
 npm install
 ```
 
-`opencode.jsonc`：
-
-```jsonc
-{
-  "$schema": "https://opencode.ai/config.json",
-  "plugins": ["./opencode_plugin"]
-}
-```
-
-> 本地未发布的包不要写裸包名，OpenCode 会尝试从 npm registry 安装。
-> 用相对路径加载。
+> 本地未发布的包不要写裸包名，OpenCode 会尝试从 npm registry 安装；
+> 用本地路径引用。
 
 ## 使用
 
