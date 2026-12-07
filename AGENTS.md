@@ -20,6 +20,10 @@ opencode_plugin/      OpenCode 插件（server + TUI）
   src/tui.ts          TUI：/indicator 菜单、选择键盘
   src/via.ts          由 install.sh 从 ts/src 生成（gitignore）
   src/config.ts       由 install.sh 从 ts/src 生成（gitignore）
+dsh_plugin/           DSH 网页插件（纯前端，WebHID，无构建）
+  client.js           浏览器 bundle：状态机 + VIA over WebHID + UI
+  index.js            host 侧空桩（纯前端插件）
+  test/smoke.mjs      无头冒烟测试（stub WebHID，36 项断言）
 opencode.jsonc        plugins: ["./opencode_plugin"]
 install.sh            同步共享 TS 文件 + 安装依赖（agent 参数）
 .opencode/            运行时配置/刷新信号（gitignore，不随仓库分发）
@@ -38,6 +42,19 @@ OpenCode events ──▶ opencode_plugin/src/index.ts
 ```
 
 Python 版是独立备用路径，读取同一份配置、同样的状态名。
+
+DSH 版是纯网页前端（`dsh_plugin/`）：状态直接取自 DSH 网页已有的会话
+状态，键盘由浏览器 WebHID 按 VIA raw HID 直连，不经 host、无共享文件
+拷贝（`ts/src/via.ts` 依赖 node-hid，浏览器里用不了，VIA 传输按 WebHID
+重写在 `client.js` 中）：
+
+```text
+DSH web 状态 ──▶ dsh_plugin/client.js ──▶ WebHID (VIA) ──▶ 键盘
+```
+
+配置存浏览器 localStorage（`qmk-agent-indicator.config.v1`），字段与
+`.opencode/qmk-agent-indicator.json` 一致。详细文档见
+`dsh_plugin/docs/DETAIL.md`。
 
 ---
 
@@ -242,6 +259,9 @@ sudo ./install_udev.sh
 ```text
 agent 事件/状态 ──▶ qmk-agent-indicator-ts/via（或 python CLI state）
 ```
+
+DSH 版（`dsh_plugin/`）就是这个模式的一个完整实例：纯前端、无 host
+逻辑、状态源换成 DSH 网页会话状态、传输换成浏览器 WebHID。
 
 映射：
 

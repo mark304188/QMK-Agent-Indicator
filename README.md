@@ -1,9 +1,11 @@
 # QMK-Agent-Indicator
 
-用 **VIA raw HID** 把 QMK 键盘变成 OpenCode 状态指示灯。
+用 **VIA raw HID** 把 QMK 键盘变成 AI coding agent 状态指示灯
+（OpenCode / DeepSeek Harness）。
 
 默认实现是纯 TypeScript（`node-hid`，不需要 Python）；Python 版保留为备用。
-两者共用同一份状态配置和协议。
+OpenCode 与 DSH 各有插件版：前者跑在 agent 进程内，后者是纯网页前端
+（浏览器 WebHID 直连键盘）。四状态、优先级与配置语义在所有版本间一致。
 
 | 状态 | 默认灯光 |
 |---|---|
@@ -35,6 +37,7 @@
 
 只同步文件或只装依赖：`./install.sh opencode --sync-only` / `--deps-only`。
 未来接入其他 coding agent 时新增 agent 参数即可，控制层不变。
+DSH 网页插件无需安装脚本，在 DSH 插件管理器里安装本地路径即可（见下文第 3 节）。
 
 Linux 再执行 `sudo ./install_udev.sh` 并拔插键盘。
 
@@ -44,6 +47,7 @@ Linux 再执行 `sudo ./install_udev.sh` 并拔插键盘。
 ts/                   纯 TypeScript 控制脚本（via / config / cli，单一来源）
 python/               Python 控制脚本（备用）
 opencode_plugin/      OpenCode 插件（server + TUI）
+dsh_plugin/           DSH 网页插件（纯前端，WebHID，无构建）
 opencode.jsonc        让 OpenCode 加载插件
 install.sh            同步共享 TS 文件 + 安装依赖（agent 参数）
 .opencode/            运行时配置/刷新信号（gitignore，不随仓库分发）
@@ -139,7 +143,44 @@ cd opencode_plugin && npm install
 
 ---
 
-## 3. Python 备用脚本
+## 3. DSH 网页插件（DeepSeek Harness）
+
+纯前端插件：四种 agent 状态在 DSH 网页上本来就可见，`dsh_plugin/`
+只负责在浏览器里把它们转成键盘灯效——键盘由 **WebHID** 直连，走同一
+VIA raw HID 协议（参考 [usevia.app](https://www.usevia.app/)），不经
+host、不用 node-hid、也不需要 udev 规则。
+
+```text
+DSH 网页状态 ──▶ dsh_plugin/client.js ──▶ WebHID (VIA) ──▶ 键盘
+```
+
+安装：DSH 插件管理器 → 安装本地路径 `dsh_plugin/`。它是 npm 私有包
+`@local/qmk-agent-indicator`，以 symlink 方式安装——改 `client.js` 后
+刷新网页即生效，无需重装。
+
+使用：
+
+- 侧栏底部状态点显示当前状态，点击连接 / 断开键盘
+- 设置 → **QMK 状态指示灯**：配对键盘（Chrome 授权一次，刷新页面自动
+  重连）、配置四状态 Effect / Color / Brightness / Speed、预览
+- 配置存浏览器 localStorage（`qmk-agent-indicator.config.v1`），
+  字段与 `.opencode/qmk-agent-indicator.json` 一致
+
+| 状态 | DSH 来源 |
+|---|---|
+| `busy` | 任一会话 `running` |
+| `waiting` | 任一会话 `pendingInteraction`（提问 / 授权） |
+| `error` | 会话报错（30s TTL，优先级最高） |
+| `done` | 其余（空闲） |
+
+限制：Chrome 仅在 `localhost` 或有效 HTTPS 下暴露 `navigator.hid`。
+
+无头测试：`node dsh_plugin/test/smoke.mjs`（stub WebHID，36 项断言）。
+详细文档：`dsh_plugin/docs/DETAIL.md`。
+
+---
+
+## 4. Python 备用脚本
 
 ```bash
 # Linux
@@ -165,7 +206,7 @@ Python 与 TS 版读取同一个 `.opencode/qmk-agent-indicator.json`，状态�
 
 ---
 
-## 4. Linux hidraw 权限
+## 5. Linux hidraw 权限
 
 TS（node-hid）和 Python（`hid`）都通过 `/dev/hidraw*` 访问键盘。
 多数桌面系统已放开；否则安装 **hidraw-only** 规则（非 USB 规则）：
@@ -185,7 +226,7 @@ sudo udevadm trigger
 
 ---
 
-## 5. 设备兼容性
+## 6. 设备兼容性
 
 ```bash
 node --experimental-strip-types ts/src/cli.ts list
@@ -201,7 +242,7 @@ node --experimental-strip-types ts/src/cli.ts list
 
 ---
 
-## 6. 协议
+## 7. 协议
 
 VIA 自定义 RGB 命令（channel 2/3）：
 
@@ -216,7 +257,7 @@ HSV hue：`0` 红、`85` 绿、`170` 蓝。
 
 ---
 
-## 7. 排障
+## 8. 排障
 
 | 现象 | 处理 |
 |---|---|
@@ -225,4 +266,6 @@ HSV hue：`0` 红、`85` 绿、`170` 蓝。
 | `Cannot find module 'node-hid'` | 在对应目录执行 `npm install` |
 | `Cannot find package 'solid-js'` | 由 OpenCode 运行时提供；本地测试可 `npm i -D solid-js` |
 | 插件不生效 | `/reload` 或 `opencode service restart`；看 `/tmp/qmk-agent-indicator.log` |
+| DSH 侧栏没有状态点 | 刷新网页；插件管理器确认已启用；看浏览器控制台报错 |
+| DSH 配对按钮无反应 | 非 `localhost` / HTTPS 页面没有 `navigator.hid`（Chrome 安全要求） |
 | Python 报 `Unable to load ... hidapi.dll` | 两个 `hid` 包冲突；`pip uninstall -y hid hidapi` 后按平台重装 |
