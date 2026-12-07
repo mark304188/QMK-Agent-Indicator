@@ -1,0 +1,7 @@
+{
+  "meta": {
+    "title": "QMK agent indicator",
+    "description": "Turns a VIA-capable QMK keyboard into an agent status light driven straight from the web page over WebHID: blue while working, orange while asking, green when done, red after errors.",
+    "detail": "docs/DETAIL.md"
+  }
+}

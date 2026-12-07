@@ -1,0 +1,7 @@
+{
+  "meta": {
+    "title": "QMK 状态指示灯",
+    "description": "把支持 VIA 的 QMK 键盘变成 agent 状态灯，网页端通过 WebHID 直连键盘：运行蓝灯、提问橙灯、完成绿灯、出错红灯。",
+    "detail": "docs/DETAIL.md"
+  }
+}

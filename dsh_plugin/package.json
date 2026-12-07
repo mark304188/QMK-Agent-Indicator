@@ -1,0 +1,29 @@
+{
+  "name": "@local/qmk-agent-indicator",
+  "version": "1.0.0",
+  "private": true,
+  "description": "QMK keyboard agent-status light for DeepSeek Harness, driven from the web page through WebHID (VIA raw HID).",
+  "type": "module",
+  "exports": {
+    ".": "./index.js",
+    "./client": "./client.js",
+    "./locale/*.json": "./locale/*.json",
+    "./icon": "./icon.svg"
+  },
+  "files": [
+    "index.js",
+    "client.js",
+    "cordis.patch.yml",
+    "locale/*.json",
+    "docs",
+    "icon.svg"
+  ],
+  "dsh": {
+    "bundle": {
+      "patch": "./cordis.patch.yml"
+    },
+    "client": {
+      "platform": "web"
+    }
+  }
+}

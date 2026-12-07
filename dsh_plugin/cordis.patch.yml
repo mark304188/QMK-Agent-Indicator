@@ -1,0 +1,12 @@
+# QMK-Agent-Indicator for DeepSeek Harness.
+#
+# One row: the Host half is an empty placeholder (index.js) that only makes
+# the plugin visible in the inventory; every feature lives in the browser
+# bundle (./client, declared through dsh.client). The client half observes
+# the agent states the web frontend already exposes (running sessions,
+# pending approval/question interactions, session errors) and drives the
+# keyboard over WebHID with the VIA raw HID protocol, mirroring the
+# OpenCode plugin's logic (https://github.com/mark304188/QMK-Agent-Indicator).
+- insert:
+    - id: qmk-agent-indicator
+      name: '@local/qmk-agent-indicator'
