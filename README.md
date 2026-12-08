@@ -326,6 +326,9 @@ HSV hue：`0` 红、`85` 绿、`170` 蓝。
 |---|---|
 | `hidraw 权限不足` | 安装 hidraw 规则并拔插：`sudo ./install_udev.sh` |
 | `no VIA raw HID device found` | `list` 确认设备；检查固件是否为 VIA 版本 |
+| `qmk-agent-indicator: command not found` | `npm install -g qmk-agent-indicator`，或 `./install.sh claude-code` |
+| Claude / Codex hook 不生效 | Codex 首次需在 `/hooks` 信任；用 `qmk-agent-indicator status` 和 `QMK_AGENT_INDICATOR_DEBUG=1` 排查 |
+| 灯一直红色 | error 状态 30s 后自动恢复；持续报错会续期，查 `/tmp/qmk-agent-indicator.log` |
 | `Cannot find module 'node-hid'` | 在对应目录执行 `npm install` |
 | `Cannot find package 'solid-js'` | 由 OpenCode 运行时提供；本地测试可 `npm i -D solid-js` |
 | 插件不生效 | `/reload` 或 `opencode service restart`；看 `/tmp/qmk-agent-indicator.log` |
