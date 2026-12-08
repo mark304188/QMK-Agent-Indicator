@@ -40,8 +40,9 @@ target without writing.
 
 - **Claude Code** — merges command hooks into `~/.claude/settings.json`.
   Each hook sends its JSON payload to `qmk-agent-indicator hook claude-code`.
-- **Codex** — merges command hooks into `~/.codex/hooks.json`. Trust the new
-  entries once in Codex's `/hooks` UI.
+- **Codex** — merges command hooks into `~/.codex/hooks.json` and writes the
+  matching `[hooks.state]` trust hashes to `~/.codex/config.toml`, so a fresh
+  install runs without the `/hooks` review. Restart Codex after installing.
 - **Pi** — writes `~/.pi/agent/extensions/qmk-agent-indicator.ts`, which
   forwards Pi lifecycle events to the shared state store.
 - **omp** — writes `~/.omp/agent/extensions/qmk-agent-indicator.ts`; the

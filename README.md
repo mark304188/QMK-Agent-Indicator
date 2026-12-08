@@ -181,7 +181,7 @@ qmk-agent-indicator install dsh
 | Agent | 安装位置 | 机制 |
 |---|---|---|
 | Claude Code | `~/.claude/settings.json` | 生命周期 hooks |
-| Codex | `~/.codex/hooks.json` | 生命周期 hooks（首次需在 `/hooks` 信任） |
+| Codex | `~/.codex/hooks.json` + `~/.codex/config.toml` | 生命周期 hooks（安装器写入信任哈希，重启 Codex 生效） |
 | Pi | `~/.pi/agent/extensions/qmk-agent-indicator.ts` | extension 转发事件 |
 | omp | `~/.omp/agent/extensions/qmk-agent-indicator.ts` | extension 转发事件（`session_stop` 收尾，授权/重试单独映射） |
 | OpenCode | `~/.config/opencode/local-plugins/qmk-agent-indicator` | 复用现有 server + TUI 插件 |
@@ -329,7 +329,7 @@ HSV hue：`0` 红、`85` 绿、`170` 蓝。
 | `hidraw 权限不足` | 安装 hidraw 规则并拔插：`sudo ./install_udev.sh` |
 | `no VIA raw HID device found` | `list` 确认设备；检查固件是否为 VIA 版本 |
 | `qmk-agent-indicator: command not found` | `npm install -g qmk-agent-indicator`，或 `./install.sh claude-code` |
-| Claude / Codex hook 不生效 | Codex 首次需在 `/hooks` 信任；用 `qmk-agent-indicator status` 和 `QMK_AGENT_INDICATOR_DEBUG=1` 排查 |
+| Claude / Codex hook 不生效 | 重新运行 `qmk-agent-indicator install codex` 写入信任并重启 Codex；仍不行时在 `/hooks` 手动信任；用 `qmk-agent-indicator status` 和 `QMK_AGENT_INDICATOR_DEBUG=1` 排查 |
 | 灯一直红色 | error 状态 30s 后自动恢复；持续报错会续期，查 `/tmp/qmk-agent-indicator.log` |
 | `Cannot find module 'node-hid'` | 在对应目录执行 `npm install` |
 | `Cannot find package 'solid-js'` | 由 OpenCode 运行时提供；本地测试可 `npm i -D solid-js` |

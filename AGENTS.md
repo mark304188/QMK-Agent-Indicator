@@ -229,7 +229,7 @@ agent 参数/分支，控制层保持不变。
 npm install -g qmk-agent-indicator
 
 qmk-agent-indicator install claude-code   # ~/.claude/settings.json
-qmk-agent-indicator install codex         # ~/.codex/hooks.json
+qmk-agent-indicator install codex         # ~/.codex/hooks.json + 信任
 qmk-agent-indicator install pi            # ~/.pi/agent/extensions/
 qmk-agent-indicator install omp           # ~/.omp/agent/extensions/
 qmk-agent-indicator install opencode      # 复用现有插件
@@ -238,6 +238,9 @@ qmk-agent-indicator install dsh           # 复用现有 WebHID 插件
 
 - `--project` 写项目级配置；`--dry-run` 只打印目标。
 - Claude Code / Codex / Pi / omp 共享 `~/.qmk-agent-indicator/state.json`。
+- Codex 安装器同时写 `~/.codex/config.toml` 的 `[hooks.state]` 信任哈希
+  （`sha256` over Codex 规范化后的 hook identity），安装后重启 Codex 即可
+  运行；升级 Codex 后若信任格式变化，重新执行 `install codex`。
 - 修改 `ts/src`、`opencode_plugin`、`dsh_plugin` 后，在 `agent_plugin/`
   执行 `npm run sync`；改 `agent_plugin/src/` 后执行 `npm run build`
   （npm 包发布的是 `dist/`，Node 不能 strip `node_modules` 里的 `.ts`）。
