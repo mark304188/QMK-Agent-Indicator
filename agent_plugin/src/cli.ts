@@ -414,30 +414,30 @@ function runUninstall(agent: string, flags: Flags): void {
   switch (agent) {
     case "claude-code": {
       const result = uninstallClaudeCode({ project, dryRun })
-      reportInstall("Claude Code hooks removed", result.path, dryRun, result.backup)
+      reportInstall("Claude Code hooks", result.path, dryRun, result.backup, "removed")
       break
     }
     case "codex": {
       const result = uninstallCodex({ project, dryRun })
-      reportInstall("Codex hooks removed", result.path, dryRun, result.backup)
+      reportInstall("Codex hooks", result.path, dryRun, result.backup, "removed")
       break
     }
     case "pi": {
       const path = piExtensionPath(project)
       if (!dryRun && existsSync(path)) rmSync(path, { force: true })
-      reportInstall("Pi extension removed", path, dryRun)
+      reportInstall("Pi extension", path, dryRun, undefined, "removed")
       break
     }
     case "omp": {
       const path = ompExtensionPath(project)
       if (!dryRun && existsSync(path)) rmSync(path, { force: true })
-      reportInstall("omp extension removed", path, dryRun)
+      reportInstall("omp extension", path, dryRun, undefined, "removed")
       break
     }
     case "opencode": {
       const plugin = flags.local ? localOpencodePluginDir() : globalOpencodePluginDir()
       if (!dryRun) rmSync(plugin, { recursive: true, force: true })
-      reportInstall("OpenCode plugin removed", plugin, dryRun)
+      reportInstall("OpenCode plugin", plugin, dryRun, undefined, "removed")
       if (!flags.local && !dryRun) {
         const configPath = globalOpencodeConfigPath()
         const config = readJson(configPath)
@@ -466,8 +466,14 @@ function reportInstall(
   path: string,
   dryRun: boolean,
   backup?: string,
+  verb: "installed" | "removed" = "installed",
 ): void {
-  console.log(`${label}: ${dryRun ? "would write" : "installed"} ${path}`)
+  const action = dryRun
+    ? verb === "removed"
+      ? "would remove"
+      : "would write"
+    : verb
+  console.log(`${label}: ${action} ${path}`)
   if (backup) console.log(`  backup: ${backup}`)
 }
 
