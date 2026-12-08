@@ -17,13 +17,19 @@ plugin_name="qmk-agent-indicator"
 
 usage() {
     cat <<'EOF'
-Usage: ./install.sh [opencode] [--local|--global] [--sync-only|--deps-only]
+Usage: ./install.sh [opencode|claude-code|codex|pi|dsh] [options]
 
   (no agent)   install control scripts (ts dependencies)
   opencode     install the OpenCode plugin (global by default)
-  --local      install the OpenCode plugin for this project only
-  --global     install the OpenCode plugin globally (default)
-  --sync-only  only sync ts/src/{via,config}.ts
+  claude-code  install Claude Code hooks (universal npm package)
+  codex        install Codex hooks
+  pi           install the Pi extension
+  dsh          show the DSH plugin path (or use --link)
+  --local      project-local install (OpenCode local / universal --project)
+  --global     global install (default)
+  --dry-run    print targets without writing (universal agents)
+  --link <dir> DSH only: symlink into a DSH plugin directory
+  --sync-only  only sync generated shared files
   --deps-only  only install npm dependencies
 EOF
 }
@@ -31,21 +37,33 @@ EOF
 agent=""
 mode="all"
 scope="global"
+dry_run=""
+dsh_link=""
 
-for arg in "$@"; do
-    case "$arg" in
-        opencode) agent="opencode" ;;
+while [[ $# -gt 0 ]]; do
+    case "$1" in
+        opencode|claude-code|codex|pi|dsh) agent="$1" ;;
         --local) scope="local" ;;
         --global) scope="global" ;;
+        --dry-run) dry_run="--dry-run" ;;
+        --link)
+            if [[ $# -lt 2 ]]; then
+                echo "--link needs a directory" >&2
+                exit 2
+            fi
+            dsh_link="$2"
+            shift
+            ;;
         --sync-only) mode="sync" ;;
         --deps-only) mode="deps" ;;
         -h|--help) usage; exit 0 ;;
         *)
-            echo "unknown argument: $arg" >&2
+            echo "unknown argument: $1" >&2
             usage >&2
             exit 2
             ;;
     esac
+    shift
 done
 
 require_npm() {
@@ -157,28 +175,71 @@ install_opencode_global() {
     fi
 }
 
+sync_universal() {
+    echo "[$agent] sync vendor copies"
+    node "$root/agent_plugin/scripts/sync-vendor.mjs"
+}
+
+install_universal_deps() {
+    require_npm
+    echo "[$agent] package dependencies"
+    (cd "$root/agent_plugin" && npm install --no-audit --no-fund)
+}
+
+install_universal() {
+    local args=("install" "$agent")
+
+    # --local is the OpenCode spelling; the universal agents call it --project.
+    case "$agent" in
+        claude-code|codex|pi)
+            [[ "$scope" == "local" ]] && args+=("--project")
+            ;;
+    esac
+    [[ -n "$dry_run" ]] && args+=("--dry-run")
+    [[ -n "$dsh_link" ]] && args+=("--link" "$dsh_link")
+
+    node "$root/agent_plugin/bin/qmk-agent-indicator.mjs" "${args[@]}"
+}
+
 echo "QMK-Agent-Indicator install ($root)"
 [[ -n "$agent" ]] && echo "agent: $agent ($scope)"
 
 if [[ "$mode" == "all" || "$mode" == "sync" ]]; then
-    if [[ "$agent" == "opencode" ]]; then
-        echo "[sync] shared TS modules"
-        sync_shared
-        [[ "$scope" == "global" ]] && sync_global_shared
-    else
-        echo "[sync] skipped (pass 'opencode' to install the OpenCode plugin)"
-    fi
+    case "$agent" in
+        opencode)
+            echo "[sync] shared TS modules"
+            sync_shared
+            [[ "$scope" == "global" ]] && sync_global_shared
+            ;;
+        claude-code|codex|pi|dsh)
+            sync_universal
+            ;;
+        *)
+            echo "[sync] skipped (pass an agent to install an integration)"
+            ;;
+    esac
 fi
 
 if [[ "$mode" == "all" || "$mode" == "deps" ]]; then
     install_ts
-    if [[ "$agent" == "opencode" ]]; then
-        if [[ "$scope" == "global" ]]; then
-            install_opencode_global
-        else
-            install_opencode_local
-        fi
-    fi
+    case "$agent" in
+        opencode)
+            if [[ "$scope" == "global" ]]; then
+                install_opencode_global
+            else
+                install_opencode_local
+            fi
+            ;;
+        claude-code|codex|pi|dsh)
+            if [[ "$mode" == "deps" ]]; then
+                install_universal_deps
+            else
+                # npm install also runs the vendor sync via `prepare`.
+                install_universal_deps
+                install_universal
+            fi
+            ;;
+    esac
 fi
 
 cat <<'EOF'
@@ -187,7 +248,8 @@ Done.
 
 Next:
   1. Linux only: sudo ./install_udev.sh   (hidraw permission, then replug)
-  2. reload OpenCode: /reload or `opencode service restart`
+  2. OpenCode: /reload or `opencode service restart`
+  3. Codex: trust the new hooks once via /hooks
 
 Verify:
   node --experimental-strip-types ts/src/cli.ts list

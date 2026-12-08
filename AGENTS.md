@@ -24,6 +24,11 @@ dsh_plugin/           DSH 网页插件（纯前端，WebHID，无构建）
   client.js           浏览器 bundle：状态机 + VIA over WebHID + UI
   index.js            host 侧空桩（纯前端插件）
   test/smoke.mjs      无头冒烟测试（stub WebHID，36 项断言）
+agent_plugin/         通用 npm 包 qmk-agent-indicator（多 agent）
+  src/core/           共享状态机 + VIA/config（由 sync-vendor 生成）
+  src/adapters/       事件 → 状态的纯映射（Claude/Codex/Pi）
+  src/install/        各 agent 的安装器（settings/hooks/extension）
+  scripts/sync-vendor.mjs  从 ts/、opencode_plugin/、dsh_plugin/ 复制实现
 install.sh            同步共享 TS 文件 + 安装依赖（agent 参数）
 .opencode/            运行时配置/刷新信号（gitignore，不随仓库分发）
 99-qmk-agent-indicator.rules, install_udev.sh   Linux hidraw 权限
@@ -54,6 +59,15 @@ DSH web 状态 ──▶ dsh_plugin/client.js ──▶ WebHID (VIA) ──▶ �
 配置存浏览器 localStorage（`qmk-agent-indicator.config.v1`），字段与
 `.opencode/qmk-agent-indicator.json` 一致。详细文档见
 `dsh_plugin/docs/DETAIL.md`。
+
+通用包（`agent_plugin/`）把 hook 型 agent 接到同一套状态机：
+
+```text
+Claude/Codex/Pi hooks ──▶ agent_plugin/src/cli.ts
+                              │ ~/.qmk-agent-indicator/state.json
+                              ▼
+                       agent_plugin/src/core/via.ts (node-hid)
+```
 
 WebHID 只在安全上下文可用：页面必须是 `https://` 或
 `http://localhost` / `http://127.0.0.1`；局域网 IP 的普通 `http://`
@@ -166,8 +180,10 @@ TS 与 Python 共用该格式；移植到其他 agent 时保持格式不变即�
 ## 5. TS 控制层（`ts/src`，插件内同源副本）
 
 `ts/` 是唯一来源；`opencode_plugin/src/via.ts` 和 `config.ts` 由
-`install.sh` 复制生成（已 gitignore），供插件本地加载使用。
-修改控制层时只改 `ts/src/`，然后重新运行 `./install.sh --sync-only`。
+`install.sh` 复制生成，`agent_plugin/src/core/` 下的同名文件由
+`agent_plugin/scripts/sync-vendor.mjs` 复制生成（都已 gitignore）。
+修改控制层时只改 `ts/src/`，然后重新运行 `./install.sh --sync-only`
+（OpenCode）或 `cd agent_plugin && npm run sync`（通用包）。
 
 ```ts
 import { ViaKeyboard, listViaDevices } from "./via.ts"
@@ -202,6 +218,23 @@ Python 版额外支持 64 字节和 report descriptor 探测。
 并把 `"./local-plugins/qmk-agent-indicator"` 写入全局
 `~/.config/opencode/opencode.json`。未来接入其他 agent 时新增一个
 agent 参数/分支，控制层保持不变。
+
+### 通用 npm 包（多 agent）
+
+```bash
+npm install -g qmk-agent-indicator
+
+qmk-agent-indicator install claude-code   # ~/.claude/settings.json
+qmk-agent-indicator install codex         # ~/.codex/hooks.json
+qmk-agent-indicator install pi            # ~/.pi/agent/extensions/
+qmk-agent-indicator install opencode      # 复用现有插件
+qmk-agent-indicator install dsh           # 复用现有 WebHID 插件
+```
+
+- `--project` 写项目级配置；`--dry-run` 只打印目标。
+- Claude Code / Codex / Pi 共享 `~/.qmk-agent-indicator/state.json`。
+- 修改 `ts/src`、`opencode_plugin`、`dsh_plugin` 后，在 `agent_plugin/`
+  执行 `npm run sync` 重新生成 vendor 副本。
 
 ### TS 控制脚本
 
@@ -265,7 +298,12 @@ sudo ./install_udev.sh
 agent 事件/状态 ──▶ qmk-agent-indicator-ts/via（或 python CLI state）
 ```
 
-DSH 版（`dsh_plugin/`）就是这个模式的一个完整实例：纯前端、无 host
+`agent_plugin/` 就是这个模式的通用实现：Claude Code / Codex / Pi 的
+hooks/extension 只负责把事件转成 `begin/end/wait/resolve/fail`，由
+`src/core/store.ts` 统一计算状态，再由 `src/core/via.ts` 下发。
+OpenCode 与 DSH 则通过 `sync-vendor.mjs` 复用各自现有插件。
+
+DSH 版（`dsh_plugin/`）是另一个完整实例：纯前端、无 host
 逻辑、状态源换成 DSH 网页会话状态、传输换成浏览器 WebHID。
 
 映射：
@@ -282,6 +320,14 @@ DSH 版（`dsh_plugin/`）就是这个模式的一个完整实例：纯前端、
 ## 8. 常用命令
 
 ```bash
+# 通用包（Claude Code / Codex / Pi / OpenCode / DSH）
+qmk-agent-indicator list
+qmk-agent-indicator status
+qmk-agent-indicator state busy|waiting|done|error
+qmk-agent-indicator preview
+qmk-agent-indicator doctor
+cd agent_plugin && npm test
+
 # TS
 node --experimental-strip-types ts/src/cli.ts list
 node --experimental-strip-types ts/src/cli.ts status

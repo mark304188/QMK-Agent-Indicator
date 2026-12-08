@@ -1,11 +1,12 @@
 # QMK-Agent-Indicator
 
-用 **VIA raw HID** 把 QMK 键盘变成 AI coding agent 状态指示灯
-（OpenCode / DeepSeek Harness）。
+用 **VIA raw HID** 把 QMK 键盘变成 AI coding agent 状态指示灯，
+支持 **Claude Code / Codex / Pi / DSH / OpenCode**。
 
 默认实现是纯 TypeScript（`node-hid`，不需要 Python）；Python 版保留为备用。
-OpenCode 与 DSH 各有插件版：前者跑在 agent 进程内，后者是纯网页前端
-（浏览器 WebHID 直连键盘）。四状态、优先级与配置语义在所有版本间一致。
+通用 npm 包 `qmk-agent-indicator`（`agent_plugin/`）为 Claude Code、Codex、
+Pi 提供 hooks/extension 适配层，并复用 OpenCode、DSH 的现有插件。
+四状态、优先级与配置语义在所有版本间一致。
 
 | 状态 | 默认灯光 |
 |---|---|
@@ -25,6 +26,15 @@ OpenCode 与 DSH 各有插件版：前者跑在 agent 进程内，后者是纯�
 
 ## 安装
 
+通用 npm 包（所有 agent）：
+
+```bash
+npm install -g qmk-agent-indicator
+qmk-agent-indicator install claude-code   # 或 codex / pi / opencode / dsh
+```
+
+也可以从仓库安装 OpenCode 插件：
+
 ```bash
 ./install.sh                    # 只装控制脚本（ts 依赖）
 ./install.sh opencode           # 安装 OpenCode 插件（默认全局）
@@ -42,7 +52,7 @@ OpenCode 与 DSH 各有插件版：前者跑在 agent 进程内，后者是纯�
 `opencode.jsonc`，只对当前项目生效。
 只同步文件或只装依赖：`./install.sh opencode --sync-only` / `--deps-only`。
 未来接入其他 coding agent 时新增 agent 参数即可，控制层不变。
-DSH 网页插件无需安装脚本，在 DSH 插件管理器里安装本地路径即可（见下文第 3 节）。
+DSH 网页插件无需安装脚本，在 DSH 插件管理器里安装本地路径即可（见下文第 4 节）。
 
 Linux 再执行 `sudo ./install_udev.sh` 并拔插键盘。
 
@@ -53,6 +63,7 @@ ts/                   纯 TypeScript 控制脚本（via / config / cli，单一�
 python/               Python 控制脚本（备用）
 opencode_plugin/      OpenCode 插件（server + TUI）
 dsh_plugin/           DSH 网页插件（纯前端，WebHID，无构建）
+agent_plugin/         通用 npm 包（Claude Code / Codex / Pi / DSH / OpenCode）
 install.sh            同步共享 TS 文件 + 安装依赖（agent 参数）
 .opencode/            运行时配置/刷新信号（gitignore，不随仓库分发）
 99-qmk-agent-indicator.rules, install_udev.sh   Linux hidraw 权限
@@ -151,7 +162,48 @@ try {
 
 ---
 
-## 3. DSH 网页插件（DeepSeek Harness）
+## 3. 通用 npm 包（多 agent）
+
+`agent_plugin/` 是 npm 包 `qmk-agent-indicator`，用一套适配层接入
+Claude Code、Codex、Pi、DSH 和 OpenCode：
+
+```bash
+npm install -g qmk-agent-indicator
+qmk-agent-indicator install claude-code
+qmk-agent-indicator install codex
+qmk-agent-indicator install pi
+qmk-agent-indicator install opencode
+qmk-agent-indicator install dsh
+```
+
+| Agent | 安装位置 | 机制 |
+|---|---|---|
+| Claude Code | `~/.claude/settings.json` | 生命周期 hooks |
+| Codex | `~/.codex/hooks.json` | 生命周期 hooks（首次需在 `/hooks` 信任） |
+| Pi | `~/.pi/agent/extensions/qmk-agent-indicator.ts` | extension 转发事件 |
+| OpenCode | `~/.config/opencode/local-plugins/qmk-agent-indicator` | 复用现有 server + TUI 插件 |
+| DSH | `dsh_plugin/`（WebHID） | 复用现有纯前端插件，可用 `--link` 软链 |
+
+Claude Code / Codex / Pi 共享 `~/.qmk-agent-indicator/state.json`，
+优先级和 30s error TTL 与 OpenCode/DSH 一致。`--project` 写项目级配置，
+`--dry-run` 只打印目标路径。
+
+常用命令：
+
+```bash
+qmk-agent-indicator list
+qmk-agent-indicator status
+qmk-agent-indicator state busy
+qmk-agent-indicator preview
+qmk-agent-indicator doctor
+```
+
+> 代码复用：`agent_plugin/scripts/sync-vendor.mjs` 从 `ts/src/`、
+> `opencode_plugin/`、`dsh_plugin/` 复制实现，生成文件已 gitignore。
+
+---
+
+## 4. DSH 网页插件（DeepSeek Harness）
 
 纯前端插件：四种 agent 状态在 DSH 网页上本来就可见，`dsh_plugin/`
 只负责在浏览器里把它们转成键盘灯效——键盘由 **WebHID** 直连，走同一
@@ -188,7 +240,7 @@ DSH 网页状态 ──▶ dsh_plugin/client.js ──▶ WebHID (VIA) ──▶
 
 ---
 
-## 4. Python 备用脚本
+## 5. Python 备用脚本
 
 ```bash
 # Linux
@@ -214,7 +266,7 @@ Python 与 TS 版读取同一个 `.opencode/qmk-agent-indicator.json`，状态�
 
 ---
 
-## 5. Linux hidraw 权限
+## 6. Linux hidraw 权限
 
 TS（node-hid）和 Python（`hid`）都通过 `/dev/hidraw*` 访问键盘。
 多数桌面系统已放开；否则安装 **hidraw-only** 规则（非 USB 规则）：
@@ -234,7 +286,7 @@ sudo udevadm trigger
 
 ---
 
-## 6. 设备兼容性
+## 7. 设备兼容性
 
 ```bash
 node --experimental-strip-types ts/src/cli.ts list
@@ -250,7 +302,7 @@ node --experimental-strip-types ts/src/cli.ts list
 
 ---
 
-## 7. 协议
+## 8. 协议
 
 VIA 自定义 RGB 命令（channel 2/3）：
 
@@ -265,7 +317,7 @@ HSV hue：`0` 红、`85` 绿、`170` 蓝。
 
 ---
 
-## 8. 排障
+## 9. 排障
 
 | 现象 | 处理 |
 |---|---|
