@@ -4,8 +4,8 @@
  *
  * One entry point for every integration:
  *
- *   qmk-agent-indicator install claude-code|codex|pi|opencode|dsh
- *   qmk-agent-indicator hook claude-code|codex|pi     (reads JSON on stdin)
+ *   qmk-agent-indicator install claude-code|codex|pi|omp|opencode|dsh
+ *   qmk-agent-indicator hook claude-code|codex|pi|omp|dsh (reads JSON on stdin)
  *   qmk-agent-indicator state busy|waiting|done|error
  *   qmk-agent-indicator list | status | preview | doctor
  */
@@ -17,6 +17,7 @@ import { join } from "node:path"
 
 import { mapClaudeEvent } from "./adapters/claude-code.ts"
 import { mapCodexEvent } from "./adapters/codex.ts"
+import { mapDshEvent } from "./adapters/dsh.ts"
 import { mapOmpEvent, mapPiEvent } from "./adapters/pi.ts"
 import { eventOf, sessionOf, type HookAction } from "./adapters/types.ts"
 import { applyState, listViaDevices } from "./core/indicator.ts"
@@ -27,6 +28,7 @@ import {
   uninstallClaudeCode,
 } from "./install/claude-code.ts"
 import { installCodex, uninstallCodex } from "./install/codex.ts"
+import { dshHostPluginDir, installDsh, uninstallDsh } from "./install/dsh.ts"
 import { installOmp, ompExtensionPath } from "./install/omp.ts"
 import { installPi, piExtensionPath } from "./install/pi.ts"
 import { readJson, writeJson } from "./install/util.ts"
@@ -148,7 +150,7 @@ Agents:
   pi            Pi extension (~/.pi/agent/extensions/)
   omp           omp (Oh My Pi) extension (~/.omp/agent/extensions/)
   opencode      OpenCode server + TUI plugin
-  dsh           DeepSeek Harness browser plugin (WebHID)
+  dsh           DeepSeek Harness Host plugin (node-hid)
 
 Install options:
   --project     install into the current project instead of the user config
@@ -177,6 +179,8 @@ async function runHook(agent: string, flags: Flags): Promise<void> {
         session_id: typeof flags.session === "string" ? flags.session : "default",
         error: Boolean(flags.error),
         id: typeof flags.id === "string" ? flags.id : undefined,
+        cwd: typeof flags.dir === "string" ? flags.dir : undefined,
+        device: typeof flags.device === "string" ? flags.device : undefined,
       }
     } else {
       if (process.stdin.isTTY) return
@@ -222,7 +226,8 @@ async function runHook(agent: string, flags: Flags): Promise<void> {
     try {
       const applied = await applyState(state, {
         directory: typeof payload.cwd === "string" ? payload.cwd : process.cwd(),
-        device: deviceFlag(flags),
+        device:
+          typeof payload.device === "string" ? payload.device : deviceFlag(flags),
       })
       store.setApplied(state)
       debug(`hook ${agent} ${action.kind} -> ${state} on ${applied.keyboard}`)
@@ -245,6 +250,8 @@ function mapHook(agent: string, payload: any): HookAction {
       return mapPiEvent(payload)
     case "omp":
       return mapOmpEvent(payload)
+    case "dsh":
+      return mapDshEvent(payload)
     default:
       throw new Error(`unknown hook agent: ${agent}`)
   }
@@ -391,14 +398,13 @@ async function runInstall(agent: string, flags: Flags): Promise<void> {
       break
     }
     case "dsh": {
-      const { installDsh } = await import("./install/dsh.ts")
       const result = installDsh({
         link: typeof flags.link === "string" ? flags.link : undefined,
         dryRun,
       })
-      reportInstall("DSH plugin", result.path, dryRun)
+      reportInstall("DSH host plugin", result.path, dryRun)
       if (typeof flags.link !== "string") {
-        console.log("  install this directory in the DSH plugin manager,")
+        console.log("  add this directory in the DSH plugin manager,")
         console.log("  or re-run with --link <dsh-plugin-dir> to symlink it.")
       }
       break
@@ -455,9 +461,14 @@ function runUninstall(agent: string, flags: Flags): void {
       }
       break
     }
-    case "dsh":
-      console.log("DSH: remove the plugin from the DSH plugin manager.")
+    case "dsh": {
+      const result = uninstallDsh({
+        link: typeof flags.link === "string" ? flags.link : undefined,
+        dryRun,
+      })
+      reportInstall("DSH host plugin", result.path, dryRun, undefined, "removed")
       break
+    }
     default:
       throw new Error(`unknown agent "${agent}"`)
   }
@@ -503,7 +514,7 @@ function runDoctor(): void {
     ["pi", join(homedir(), ".pi", "agent", "extensions", "qmk-agent-indicator.ts")],
     ["omp", join(homedir(), ".omp", "agent", "extensions", "qmk-agent-indicator.ts")],
     ["opencode", globalOpencodePluginDir()],
-    ["dsh", join(homedir(), ".dsh")],
+    ["dsh", dshHostPluginDir()],
   ]
   console.log("agents:")
   for (const [name, path] of agents) {

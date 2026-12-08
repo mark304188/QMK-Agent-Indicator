@@ -117,6 +117,54 @@ test("codex hook hash matches Codex's normalized identity", () => {
   assert.equal(hash, "c53b8d23ca21be0a3c1e47a6835e71917054c76c2901556a63865d726886feb8")
 })
 
+test("dsh install writes a Host plugin, not the WebHID bundle", () => {
+  const { home, cleanup } = tempHome()
+  try {
+    const dir = join(home, ".qmk-agent-indicator", "dsh-plugin")
+    const result = run(["install", "dsh"], { HOME: home })
+    assert.equal(result.status, 0, result.stderr)
+
+    const pkg = JSON.parse(readFileSync(join(dir, "package.json"), "utf8"))
+    assert.equal(pkg.dsh.client, undefined)
+    const host = readFileSync(join(dir, "index.js"), "utf8")
+    assert.match(host, /hook.*dsh/s)
+    assert.match(host, /api-session\/status/)
+    assert.match(host, /api-session\/error/)
+    assert.match(host, /session\/event/)
+    assert.match(host, /ask_user_question/)
+    assert.doesNotMatch(host, /navigator\.hid/)
+    assert.ok(existsSync(join(dir, "cordis.patch.yml")))
+    assert.equal(existsSync(join(dir, "client.js")), false)
+
+    const second = run(["install", "dsh"], { HOME: home })
+    assert.equal(second.status, 0, second.stderr)
+
+    const removed = run(["uninstall", "dsh"], { HOME: home })
+    assert.equal(removed.status, 0, removed.stderr)
+    assert.equal(existsSync(dir), false)
+  } finally {
+    cleanup()
+  }
+})
+
+test("dsh --link creates and removes a plugin directory symlink", () => {
+  const { home, cleanup } = tempHome()
+  try {
+    const plugins = join(home, "dsh-plugins")
+    const linked = join(plugins, "qmk-agent-indicator-dsh")
+    const result = run(["install", "dsh", "--link", plugins], { HOME: home })
+    assert.equal(result.status, 0, result.stderr)
+    assert.ok(existsSync(linked))
+    assert.match(readFileSync(join(linked, "index.js"), "utf8"), /hook.*dsh/s)
+
+    const removed = run(["uninstall", "dsh", "--link", plugins], { HOME: home })
+    assert.equal(removed.status, 0, removed.stderr)
+    assert.equal(existsSync(linked), false)
+  } finally {
+    cleanup()
+  }
+})
+
 test("pi install writes an extension that forwards events", () => {
   const { home, cleanup } = tempHome()
   try {
@@ -192,18 +240,6 @@ test("opencode install copies the vendored plugin and updates config", () => {
       readFileSync(join(home, ".config", "opencode", "opencode.json"), "utf8"),
     )
     assert.deepEqual(config.plugins, ["./local-plugins/qmk-agent-indicator"])
-  } finally {
-    cleanup()
-  }
-})
-
-test("dsh install can symlink into a plugin directory", () => {
-  const { home, cleanup } = tempHome()
-  try {
-    const plugins = join(home, "dsh-plugins")
-    const result = run(["install", "dsh", "--link", plugins], { HOME: home })
-    assert.equal(result.status, 0, result.stderr)
-    assert.equal(existsSync(join(plugins, "dsh-qmk-agent-indicator", "client.js")), true)
   } finally {
     cleanup()
   }

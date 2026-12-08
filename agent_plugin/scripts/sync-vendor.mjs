@@ -2,10 +2,12 @@
 /**
  * Copy the canonical sources into this package.
  *
- * The repository keeps one implementation of each piece:
+ * Sources vendored here:
  *   ts/src/{via,config}.ts      host VIA transport + config protocol
  *   opencode_plugin/            OpenCode server + TUI plugin
- *   dsh_plugin/                 DSH browser plugin
+ *
+ * `dsh_plugin/` is the standalone browser-only WebHID plugin and is
+ * intentionally not vendored: `install dsh` generates a Host plugin instead.
  *
  * This script vendors those files under agent_plugin/ so the npm package is
  * self-contained. The generated files are gitignored; run `npm run sync`
@@ -59,25 +61,9 @@ if (existsSync(opencodeSrc)) {
 }
 
 // --- DSH plugin -----------------------------------------------------------
-const dshSrc = join(repoRoot, "dsh_plugin")
-if (existsSync(dshSrc)) {
-  const dest = join(packageRoot, "src/vendor/dsh")
-  reset(dest)
-  for (const entry of [
-    "index.js",
-    "client.js",
-    "cordis.patch.yml",
-    "locale",
-    "docs",
-    "icon.svg",
-    "package.json",
-    "README.md",
-    "test",
-  ]) {
-    copy(join(dshSrc, entry), join(dest, entry))
-  }
-  copied += 1
-}
+// The integrated package installs a Host plugin (node-hid + shared state
+// machine); the browser-only WebHID bundle lives only in dsh_plugin/.
+reset(join(packageRoot, "src/vendor/dsh"))
 
 if (copied === 0) {
   console.log("[sync] no repository sources found; keeping packaged files")

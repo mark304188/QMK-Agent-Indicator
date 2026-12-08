@@ -3,6 +3,7 @@ import test from "node:test"
 
 import { mapClaudeEvent } from "../src/adapters/claude-code.ts"
 import { mapCodexEvent } from "../src/adapters/codex.ts"
+import { mapDshEvent } from "../src/adapters/dsh.ts"
 import { mapOmpEvent, mapPiEvent } from "../src/adapters/pi.ts"
 
 test("claude: prompt and tools are busy", () => {
@@ -184,5 +185,50 @@ test("omp: an auto-retry is an error and a successful retry recovers", () => {
   assert.deepEqual(
     mapOmpEvent({ event: "retry_fallback_succeeded", session: "o" }),
     { kind: "begin", session: "o" },
+  )
+})
+
+test("dsh: host status, errors and disposal", () => {
+  assert.deepEqual(mapDshEvent({ event: "status-running", session: "d" }), {
+    kind: "begin",
+    session: "d",
+  })
+  assert.deepEqual(mapDshEvent({ event: "status-idle", session: "d" }), {
+    kind: "end",
+    session: "d",
+  })
+  assert.deepEqual(mapDshEvent({ event: "error", session: "d" }), {
+    kind: "fail",
+    session: "d",
+  })
+  assert.deepEqual(mapDshEvent({ event: "turn-error", session: "d" }), {
+    kind: "fail",
+    session: "d",
+  })
+  assert.deepEqual(mapDshEvent({ event: "session-disposed", session: "d" }), {
+    kind: "end",
+    session: "d",
+  })
+  assert.deepEqual(mapDshEvent({ event: "something-else", session: "d" }), {
+    kind: "none",
+  })
+})
+
+test("dsh: approvals and ask_user_question wait for the user", () => {
+  assert.deepEqual(
+    mapDshEvent({ event: "approval-asked", session: "d", id: "a1" }),
+    { kind: "wait", id: "a1", session: "d" },
+  )
+  assert.deepEqual(
+    mapDshEvent({ event: "approval-decided", session: "d", id: "a1" }),
+    { kind: "resolve", id: "a1" },
+  )
+  assert.deepEqual(
+    mapDshEvent({ event: "question-asked", session: "d", id: "q1" }),
+    { kind: "wait", id: "q1", session: "d" },
+  )
+  assert.deepEqual(
+    mapDshEvent({ event: "question-answered", session: "d", id: "q1" }),
+    { kind: "resolve", id: "q1" },
   )
 })

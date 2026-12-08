@@ -1,7 +1,7 @@
 {
   "name": "qmk-agent-indicator",
   "version": "0.1.0",
-  "description": "One QMK/VIA keyboard status light for Claude Code, Codex, Pi, DSH and OpenCode.",
+  "description": "One QMK/VIA keyboard status light for Claude Code, Codex, Pi, omp, DSH Host and OpenCode.",
   "type": "module",
   "license": "MIT",
   "bin": {
