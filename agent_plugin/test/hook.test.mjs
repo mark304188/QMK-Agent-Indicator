@@ -17,18 +17,31 @@ function tempState() {
   }
 }
 
-function hook(agent, payload, statePath) {
+function hook(agent, payload, statePath, env = {}) {
   const result = spawnSync(
     process.execPath,
     ["--experimental-strip-types", cli, "hook", agent],
     {
       input: JSON.stringify(payload),
       encoding: "utf8",
-      env: { ...process.env, QMK_AGENT_INDICATOR_STATE: statePath },
+      env: {
+        ...process.env,
+        QMK_AGENT_INDICATOR_STATE: statePath,
+        ...env,
+      },
     },
   )
   assert.equal(result.status, 0, result.stderr)
   return JSON.parse(readFileSync(statePath, "utf8"))
+}
+
+async function waitFor(predicate, timeoutMs = 5000) {
+  const started = Date.now()
+  while (Date.now() - started < timeoutMs) {
+    if (predicate()) return true
+    await new Promise((resolve) => setTimeout(resolve, 100))
+  }
+  return false
 }
 
 test("claude hook end-to-end: busy -> waiting -> done", () => {
@@ -60,6 +73,29 @@ test("claude hook records an error until the next action", () => {
     hook("claude-code", { hook_event_name: "UserPromptSubmit", session_id: "s" }, path)
     data = JSON.parse(readFileSync(path, "utf8"))
     assert.equal(data.sessions["claude-code:s"].errorAt, undefined)
+  } finally {
+    cleanup()
+  }
+})
+
+test("a failing hook schedules the error TTL timer", async () => {
+  const { path, cleanup } = tempState()
+  try {
+    hook(
+      "claude-code",
+      { hook_event_name: "StopFailure", session_id: "s" },
+      path,
+      { QMK_AGENT_INDICATOR_ERROR_TTL_MS: "200" },
+    )
+    let data = JSON.parse(readFileSync(path, "utf8"))
+    assert.equal(typeof data.sessions["claude-code:s"].errorAt, "number")
+    assert.equal(typeof data.expiryTimerAt, "number")
+
+    const cleared = await waitFor(() => {
+      const current = JSON.parse(readFileSync(path, "utf8"))
+      return current.sessions["claude-code:s"] === undefined
+    })
+    assert.equal(cleared, true, "error session should expire without another hook")
   } finally {
     cleanup()
   }
