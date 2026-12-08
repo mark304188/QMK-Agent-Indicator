@@ -106,3 +106,37 @@ test("dry-run does not write", () => {
     cleanup()
   }
 })
+
+test("opencode install copies the vendored plugin and updates config", () => {
+  const { home, cleanup } = tempHome()
+  try {
+    const result = spawnSync(
+      process.execPath,
+      ["--experimental-strip-types", cli, "install", "opencode", "--skip-deps"],
+      { encoding: "utf8", env: { ...process.env, HOME: home } },
+    )
+    assert.equal(result.status, 0, result.stderr)
+
+    const plugin = join(home, ".config", "opencode", "local-plugins", "qmk-agent-indicator")
+    assert.equal(existsSync(join(plugin, "src", "index.ts")), true)
+
+    const config = JSON.parse(
+      readFileSync(join(home, ".config", "opencode", "opencode.json"), "utf8"),
+    )
+    assert.deepEqual(config.plugins, ["./local-plugins/qmk-agent-indicator"])
+  } finally {
+    cleanup()
+  }
+})
+
+test("dsh install can symlink into a plugin directory", () => {
+  const { home, cleanup } = tempHome()
+  try {
+    const plugins = join(home, "dsh-plugins")
+    const result = run(["install", "dsh", "--link", plugins], { HOME: home })
+    assert.equal(result.status, 0, result.stderr)
+    assert.equal(existsSync(join(plugins, "dsh-qmk-agent-indicator", "client.js")), true)
+  } finally {
+    cleanup()
+  }
+})
