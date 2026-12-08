@@ -1,7 +1,7 @@
 # qmk-agent-indicator
 
 One QMK/VIA keyboard status light for **Claude Code**, **Codex**, **Pi**,
-**DSH** and **OpenCode**.
+**omp (Oh My Pi)**, **DSH** and **OpenCode**.
 
 **GitHub: <https://github.com/mark304188/QMK-Agent-Indicator>**
 
@@ -27,13 +27,14 @@ Then install the adapter for each agent you use:
 qmk-agent-indicator install claude-code
 qmk-agent-indicator install codex
 qmk-agent-indicator install pi
+qmk-agent-indicator install omp
 qmk-agent-indicator install opencode
 qmk-agent-indicator install dsh
 ```
 
 Add `--project` to write project-local config (`./.claude`, `./.codex`,
-`./.pi`) instead of the user config. Add `--dry-run` to see the target
-without writing.
+`./.pi`, `./.omp`) instead of the user config. Add `--dry-run` to see the
+target without writing.
 
 ## How it works
 
@@ -43,13 +44,17 @@ without writing.
   entries once in Codex's `/hooks` UI.
 - **Pi** — writes `~/.pi/agent/extensions/qmk-agent-indicator.ts`, which
   forwards Pi lifecycle events to the shared state store.
+- **omp** — writes `~/.omp/agent/extensions/qmk-agent-indicator.ts`; the
+  extension API is the same as Pi, but omp settles on `session_stop`,
+  `tool_approval_requested` / `plan_review_requested` show `waiting`, and
+  `auto_retry_start` shows `error` until the retry succeeds.
 - **OpenCode** — copies the OpenCode server + TUI plugin to
   `~/.config/opencode/local-plugins/qmk-agent-indicator` and adds it to the
   global `opencode.json`.
 - **DSH** — installs the browser plugin path; DSH drives the keyboard through
   WebHID from the page (see the [WebHID note](#dsh-webhid-note)).
 
-Claude Code, Codex and Pi share one on-disk state file
+Claude Code, Codex, Pi and omp share one on-disk state file
 (`~/.qmk-agent-indicator/state.json`), so the light aggregates sessions from
 all three agents. The OpenCode and DSH plugins keep their own in-process
 state, matching their existing behaviour.

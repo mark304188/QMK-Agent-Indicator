@@ -1,11 +1,11 @@
 # QMK-Agent-Indicator
 
 用 **VIA raw HID** 把 QMK 键盘变成 AI coding agent 状态指示灯，
-支持 **Claude Code / Codex / Pi / DSH / OpenCode**。
+支持 **Claude Code / Codex / Pi / omp / DSH / OpenCode**。
 
 默认实现是纯 TypeScript（`node-hid`，不需要 Python）；Python 版保留为备用。
 通用 npm 包 `qmk-agent-indicator`（`agent_plugin/`）为 Claude Code、Codex、
-Pi 提供 hooks/extension 适配层，并复用 OpenCode、DSH 的现有插件。
+Pi、omp 提供 hooks/extension 适配层，并复用 OpenCode、DSH 的现有插件。
 四状态、优先级与配置语义在所有版本间一致。
 
 | 状态 | 默认灯光 |
@@ -39,7 +39,7 @@ qmk-agent-indicator install claude-code   # 或 codex / pi / opencode / dsh
 ./install.sh                    # 只装控制脚本（ts 依赖）
 ./install.sh opencode           # 安装 OpenCode 插件（默认全局）
 ./install.sh opencode --local   # 只给当前项目安装
-./install.sh claude-code        # 或 codex / pi / dsh（转发给通用 npm 包）
+./install.sh claude-code        # 或 codex / pi / omp / dsh（转发给通用 npm 包）
 ```
 
 `opencode` 默认会：
@@ -64,7 +64,7 @@ ts/                   纯 TypeScript 控制脚本（via / config / cli，单一�
 python/               Python 控制脚本（备用）
 opencode_plugin/      OpenCode 插件（server + TUI）
 dsh_plugin/           DSH 网页插件（纯前端，WebHID，无构建）
-agent_plugin/         通用 npm 包（Claude Code / Codex / Pi / DSH / OpenCode）
+agent_plugin/         通用 npm 包（Claude Code / Codex / Pi / omp / DSH / OpenCode）
 install.sh            同步共享 TS 文件 + 安装依赖（agent 参数）
 .opencode/            运行时配置/刷新信号（gitignore，不随仓库分发）
 99-qmk-agent-indicator.rules, install_udev.sh   Linux hidraw 权限
@@ -166,13 +166,14 @@ try {
 ## 3. 通用 npm 包（多 agent）
 
 `agent_plugin/` 是 npm 包 `qmk-agent-indicator`，用一套适配层接入
-Claude Code、Codex、Pi、DSH 和 OpenCode：
+Claude Code、Codex、Pi、omp、DSH 和 OpenCode：
 
 ```bash
 npm install -g qmk-agent-indicator
 qmk-agent-indicator install claude-code
 qmk-agent-indicator install codex
 qmk-agent-indicator install pi
+qmk-agent-indicator install omp
 qmk-agent-indicator install opencode
 qmk-agent-indicator install dsh
 ```
@@ -182,10 +183,11 @@ qmk-agent-indicator install dsh
 | Claude Code | `~/.claude/settings.json` | 生命周期 hooks |
 | Codex | `~/.codex/hooks.json` | 生命周期 hooks（首次需在 `/hooks` 信任） |
 | Pi | `~/.pi/agent/extensions/qmk-agent-indicator.ts` | extension 转发事件 |
+| omp | `~/.omp/agent/extensions/qmk-agent-indicator.ts` | extension 转发事件（`session_stop` 收尾，授权/重试单独映射） |
 | OpenCode | `~/.config/opencode/local-plugins/qmk-agent-indicator` | 复用现有 server + TUI 插件 |
 | DSH | `dsh_plugin/`（WebHID） | 复用现有纯前端插件，可用 `--link` 软链 |
 
-Claude Code / Codex / Pi 共享 `~/.qmk-agent-indicator/state.json`，
+Claude Code / Codex / Pi / omp 共享 `~/.qmk-agent-indicator/state.json`，
 优先级和 30s error TTL 与 OpenCode/DSH 一致。`--project` 写项目级配置，
 `--dry-run` 只打印目标路径。
 

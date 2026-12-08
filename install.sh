@@ -17,13 +17,14 @@ plugin_name="qmk-agent-indicator"
 
 usage() {
     cat <<'EOF'
-Usage: ./install.sh [opencode|claude-code|codex|pi|dsh] [options]
+Usage: ./install.sh [opencode|claude-code|codex|pi|omp|dsh] [options]
 
   (no agent)   install control scripts (ts dependencies)
   opencode     install the OpenCode plugin (global by default)
   claude-code  install Claude Code hooks (universal npm package)
   codex        install Codex hooks
   pi           install the Pi extension
+  omp          install the omp (Oh My Pi) extension
   dsh          show the DSH plugin path (or use --link)
   --local      project-local install (OpenCode local / universal --project)
   --global     global install (default)
@@ -42,7 +43,7 @@ dsh_link=""
 
 while [[ $# -gt 0 ]]; do
     case "$1" in
-        opencode|claude-code|codex|pi|dsh) agent="$1" ;;
+        opencode|claude-code|codex|pi|omp|dsh) agent="$1" ;;
         --local) scope="local" ;;
         --global) scope="global" ;;
         --dry-run) dry_run="--dry-run" ;;
@@ -190,7 +191,7 @@ install_universal() {
     local args=("install" "$agent")
     # --local is the OpenCode spelling; the universal agents call it --project.
     case "$agent" in
-        claude-code|codex|pi)
+        claude-code|codex|pi|omp)
             [[ "$scope" == "local" ]] && args+=("--project")
             ;;
     esac
@@ -223,7 +224,7 @@ if [[ "$mode" == "all" || "$mode" == "sync" ]]; then
                 sync_shared
                 [[ "$scope" == "global" ]] && sync_global_shared
                 ;;
-            claude-code|codex|pi|dsh)
+            claude-code|codex|pi|omp|dsh)
                 sync_universal
                 ;;
             *)
@@ -238,7 +239,7 @@ if [[ "$mode" == "all" || "$mode" == "deps" ]]; then
         echo "[dry-run] skip dependency install"
         case "$agent" in
             opencode) install_opencode_dry ;;
-            claude-code|codex|pi|dsh) install_universal ;;
+            claude-code|codex|pi|omp|dsh) install_universal ;;
         esac
     else
         install_ts
@@ -250,7 +251,7 @@ if [[ "$mode" == "all" || "$mode" == "deps" ]]; then
                     install_opencode_local
                 fi
                 ;;
-            claude-code|codex|pi|dsh)
+            claude-code|codex|pi|omp|dsh)
                 # npm install also runs the vendor sync via `prepare`.
                 install_universal_deps
                 [[ "$mode" == "all" ]] && install_universal

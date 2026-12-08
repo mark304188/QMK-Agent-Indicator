@@ -26,7 +26,7 @@ dsh_plugin/           DSH 网页插件（纯前端，WebHID，无构建）
   test/smoke.mjs      无头冒烟测试（stub WebHID，36 项断言）
 agent_plugin/         通用 npm 包 qmk-agent-indicator（多 agent）
   src/core/           共享状态机 + VIA/config（由 sync-vendor 生成）
-  src/adapters/       事件 → 状态的纯映射（Claude/Codex/Pi）
+  src/adapters/       事件 → 状态的纯映射（Claude/Codex/Pi/omp）
   src/install/        各 agent 的安装器（settings/hooks/extension）
   src/vendor/         同步来的 OpenCode/DSH 插件（gitignore）
   dist/               编译产物，npm 包实际运行的文件（gitignore）
@@ -65,7 +65,7 @@ DSH web 状态 ──▶ dsh_plugin/client.js ──▶ WebHID (VIA) ──▶ �
 通用包（`agent_plugin/`）把 hook 型 agent 接到同一套状态机：
 
 ```text
-Claude/Codex/Pi hooks ──▶ agent_plugin/src/cli.ts
+Claude/Codex/Pi/omp hooks ──▶ agent_plugin/src/cli.ts
                               │ ~/.qmk-agent-indicator/state.json
                               ▼
                        agent_plugin/src/core/via.ts (node-hid)
@@ -214,7 +214,7 @@ Python 版额外支持 64 字节和 report descriptor 探测。
 ./install.sh opencode --local   # 只装到当前项目
 ./install.sh opencode --sync-only
 ./install.sh opencode --deps-only
-./install.sh claude-code        # 或 codex / pi / dsh（转发给通用包）
+./install.sh claude-code        # 或 codex / pi / omp / dsh（转发给通用包）
 ./install.sh claude-code --dry-run
 ```
 
@@ -231,12 +231,13 @@ npm install -g qmk-agent-indicator
 qmk-agent-indicator install claude-code   # ~/.claude/settings.json
 qmk-agent-indicator install codex         # ~/.codex/hooks.json
 qmk-agent-indicator install pi            # ~/.pi/agent/extensions/
+qmk-agent-indicator install omp           # ~/.omp/agent/extensions/
 qmk-agent-indicator install opencode      # 复用现有插件
 qmk-agent-indicator install dsh           # 复用现有 WebHID 插件
 ```
 
 - `--project` 写项目级配置；`--dry-run` 只打印目标。
-- Claude Code / Codex / Pi 共享 `~/.qmk-agent-indicator/state.json`。
+- Claude Code / Codex / Pi / omp 共享 `~/.qmk-agent-indicator/state.json`。
 - 修改 `ts/src`、`opencode_plugin`、`dsh_plugin` 后，在 `agent_plugin/`
   执行 `npm run sync`；改 `agent_plugin/src/` 后执行 `npm run build`
   （npm 包发布的是 `dist/`，Node 不能 strip `node_modules` 里的 `.ts`）。
@@ -305,7 +306,7 @@ sudo ./install_udev.sh
 agent 事件/状态 ──▶ qmk-agent-indicator-ts/via（或 python CLI state）
 ```
 
-`agent_plugin/` 就是这个模式的通用实现：Claude Code / Codex / Pi 的
+`agent_plugin/` 就是这个模式的通用实现：Claude Code / Codex / Pi / omp 的
 hooks/extension 只负责把事件转成 `begin/end/wait/resolve/fail`，由
 `src/core/store.ts` 统一计算状态，再由 `src/core/via.ts` 下发。
 OpenCode 与 DSH 则通过 `sync-vendor.mjs` 复用各自现有插件。
@@ -331,7 +332,7 @@ DSH 版（`dsh_plugin/`）是另一个完整实例：纯前端、无 host
 ## 8. 常用命令
 
 ```bash
-# 通用包（Claude Code / Codex / Pi / OpenCode / DSH）
+# 通用包（Claude Code / Codex / Pi / omp / OpenCode / DSH）
 qmk-agent-indicator list
 qmk-agent-indicator status
 qmk-agent-indicator state busy|waiting|done|error
