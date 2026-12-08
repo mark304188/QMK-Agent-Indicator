@@ -288,6 +288,8 @@ sudo ./install_udev.sh
 |---|---|
 | `QMK_AGENT_INDICATOR_DEBUG_LOG` | 插件日志路径 |
 | `QMK_AGENT_INDICATOR_OPENCODE` | `opencode` 可执行文件（初始同步用） |
+| `QMK_AGENT_INDICATOR_STATE` | 通用包状态文件路径（默认 `~/.qmk-agent-indicator/state.json`） |
+| `QMK_AGENT_INDICATOR_ERROR_TTL_MS` | 通用包 error 状态 TTL（默认 30000） |
 | `QMK_AGENT_INDICATOR_DEVICE` | Python 版默认设备 |
 | `QMK_AGENT_INDICATOR_BACKEND` | Python 版 `auto` / `hidapi` / `pyusb` |
 
@@ -305,6 +307,10 @@ agent 事件/状态 ──▶ qmk-agent-indicator-ts/via（或 python CLI state�
 hooks/extension 只负责把事件转成 `begin/end/wait/resolve/fail`，由
 `src/core/store.ts` 统一计算状态，再由 `src/core/via.ts` 下发。
 OpenCode 与 DSH 则通过 `sync-vendor.mjs` 复用各自现有插件。
+
+`store.ts` 把 error 记成时间戳；CLI 应用 error 后会启动一个 detached
+timer，30s 后自动恢复真实状态（`QMK_AGENT_INDICATOR_ERROR_TTL_MS` 可改），
+不需要等下一个 hook 事件。
 
 DSH 版（`dsh_plugin/`）是另一个完整实例：纯前端、无 host
 逻辑、状态源换成 DSH 网页会话状态、传输换成浏览器 WebHID。

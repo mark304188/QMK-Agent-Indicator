@@ -54,6 +54,10 @@ Claude Code, Codex and Pi share one on-disk state file
 all three agents. The OpenCode and DSH plugins keep their own in-process
 state, matching their existing behaviour.
 
+The `error` state carries a timestamp and decays after 30 seconds even if no
+further hook fires: the first error starts a detached timer that restores the
+real state. Set `QMK_AGENT_INDICATOR_ERROR_TTL_MS` to change the TTL.
+
 ## Commands
 
 ```bash
