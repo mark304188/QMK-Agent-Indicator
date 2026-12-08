@@ -39,8 +39,10 @@ export function mapCodexEvent(payload: HookPayload): HookAction {
       return { kind: "begin", session }
 
     case "PostModelRequest": {
-      const status = String(payload.status ?? "")
-      return status === "failed"
+      const status = String(payload.status ?? "").toLowerCase()
+      const failed =
+        Boolean(payload.error) || /fail|error|cancel|abort/.test(status)
+      return failed
         ? { kind: "fail", session }
         : { kind: "begin", session }
     }

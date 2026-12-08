@@ -21,10 +21,13 @@ import {
 const EVENTS = [
   "SessionStart",
   "UserPromptSubmit",
+  "UserPromptExpansion",
   "PreToolUse",
   "PostToolUse",
   "PostToolUseFailure",
+  "PostToolBatch",
   "PermissionRequest",
+  "PermissionDenied",
   "Notification",
   "Stop",
   "StopFailure",

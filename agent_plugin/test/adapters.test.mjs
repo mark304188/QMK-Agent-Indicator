@@ -107,6 +107,14 @@ test("codex: failed model request is an error", () => {
     }).kind,
     "begin",
   )
+  assert.equal(
+    mapCodexEvent({
+      hook_event_name: "PostModelRequest",
+      session_id: "c",
+      status: "error",
+    }).kind,
+    "fail",
+  )
 })
 
 test("codex: permission request is waiting", () => {

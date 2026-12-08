@@ -51,14 +51,16 @@ export function codexHooksPath(project = false): string {
     : join(codexHome(), "hooks.json")
 }
 
-export function codexHookHandler(): Record<string, unknown> {
+export function codexHookHandler(event: string): Record<string, unknown> {
   const command = `${shellQuote(process.execPath)} ${shellQuote(cliPath())} hook codex`
+  // Codex limits SessionEnd and Interrupt to three seconds.
+  const timeout = event === "SessionEnd" || event === "Interrupt" ? 3 : 10
   return {
     type: "command",
     command,
     // Codex on Windows uses PowerShell; keep a best-effort equivalent.
     commandWindows: `"${process.execPath}" "${cliPath()}" hook codex`,
-    timeout: 10,
+    timeout,
     statusMessage: MANAGED_BY,
   }
 }
@@ -73,7 +75,7 @@ export function installCodex(options: InstallCodexOptions = {}): {
     config.hooks && typeof config.hooks === "object" ? config.hooks : {}
 
   for (const event of EVENTS) {
-    config.hooks[event] = mergeManaged(config.hooks[event], codexHookHandler())
+    config.hooks[event] = mergeManaged(config.hooks[event], codexHookHandler(event))
   }
 
   if (options.dryRun) return { path }
