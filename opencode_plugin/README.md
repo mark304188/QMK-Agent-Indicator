@@ -1,7 +1,8 @@
 # opencode-qmk-agent-indicator
 
-OpenCode 插件（server + TUI），把 QMK/VIA 键盘变成状态指示灯。
-自带 VIA 控制层（`src/via.ts`，node-hid），不依赖 Python。
+OpenCode 插件：把 QMK/VIA 键盘变成 OpenCode 状态指示灯（server + TUI）。
+
+**GitHub：<https://github.com/mark304188/QMK-Agent-Indicator>**
 
 | 状态 | 默认灯光 |
 |---|---|
@@ -12,51 +13,30 @@ OpenCode 插件（server + TUI），把 QMK/VIA 键盘变成状态指示灯。
 
 ## 安装
 
-在仓库根目录执行（默认全局安装，所有项目生效）：
-
 ```bash
-./install.sh opencode
+# 在仓库根目录
+./install.sh opencode           # 全局安装（所有项目）
+./install.sh opencode --local   # 只装当前项目
 ```
 
-它会把插件复制到 `~/.config/opencode/local-plugins/qmk-agent-indicator`，
-安装依赖，并把 `"./local-plugins/qmk-agent-indicator"` 写入全局
+全局安装会把插件放到
+`~/.config/opencode/local-plugins/qmk-agent-indicator`，并写入
 `~/.config/opencode/opencode.json`。
-
-只给当前项目：
-
-```bash
-./install.sh opencode --local
-```
-
-会生成项目 `opencode.jsonc`（已 gitignore）。也可手动：
-
-```bash
-cp ../ts/src/{via,config}.ts src/
-npm install
-```
-
-> 本地未发布的包不要写裸包名，OpenCode 会尝试从 npm registry 安装；
-> 用本地路径引用。
 
 ## 使用
 
-命令面板 `QMK-Agent-Indicator: configure`，或 `/indicator`：
+命令面板 `QMK-Agent-Indicator: configure`，或斜杠命令 `/indicator`：
 
-- Working / Asking / Done / Error：配置 Effect / Color / Brightness / Speed
-- Keyboard：列出兼容 VIA 键盘并选择
-- Preview all：依次预览四种状态
-- Reset defaults：恢复默认（保留设备）
+- 配置四种状态的 Effect / Color / Brightness / Speed
+- Keyboard：选择 VIA 键盘（或自动检测）
+- Preview all / Reset defaults
 
-配置写入 `<project>/.opencode/qmk-agent-indicator.json`；
-预览结束会写 `.opencode/qmk-agent-indicator.refresh` 让服务端恢复真实状态。
+配置写入项目 `.opencode/qmk-agent-indicator.json`。
 
-## 结构
+## 说明
 
-```text
-src/index.ts   服务端：OpenCode 事件 → 状态 → src/via.ts
-src/tui.ts     TUI：/indicator 菜单
-src/via.ts     VIA raw HID 传输（node-hid）
-src/config.ts  配置 + refresh
-```
+- 纯 TypeScript，通过 `node-hid` 访问 `/dev/hidraw*`，不依赖 Python。
+- Linux 需要 hidraw 权限，见仓库根目录 `install_udev.sh`。
+- 完整文档：[仓库 README](https://github.com/mark304188/QMK-Agent-Indicator#readme)
 
-日志：`/tmp/qmk-agent-indicator.log`（`QMK_AGENT_INDICATOR_DEBUG_LOG` 可改）。
+License: MIT
