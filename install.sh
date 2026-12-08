@@ -27,7 +27,7 @@ Usage: ./install.sh [opencode|claude-code|codex|pi|dsh] [options]
   dsh          show the DSH plugin path (or use --link)
   --local      project-local install (OpenCode local / universal --project)
   --global     global install (default)
-  --dry-run    print targets without writing (universal agents)
+  --dry-run    print targets without writing
   --link <dir> DSH only: symlink into a DSH plugin directory
   --sync-only  only sync generated shared files
   --deps-only  only install npm dependencies
@@ -188,7 +188,6 @@ install_universal_deps() {
 
 install_universal() {
     local args=("install" "$agent")
-
     # --local is the OpenCode spelling; the universal agents call it --project.
     case "$agent" in
         claude-code|codex|pi)
@@ -201,45 +200,63 @@ install_universal() {
     node "$root/agent_plugin/bin/qmk-agent-indicator.mjs" "${args[@]}"
 }
 
+install_opencode_dry() {
+    if [[ "$scope" == "global" ]]; then
+        echo "[opencode:global] would copy -> $(global_plugin_dir)"
+        echo "  global config: $(global_config_file)"
+    else
+        echo "[opencode:local] would install $root/opencode_plugin"
+        echo "  project config: $root/opencode.jsonc"
+    fi
+}
+
 echo "QMK-Agent-Indicator install ($root)"
 [[ -n "$agent" ]] && echo "agent: $agent ($scope)"
 
 if [[ "$mode" == "all" || "$mode" == "sync" ]]; then
-    case "$agent" in
-        opencode)
-            echo "[sync] shared TS modules"
-            sync_shared
-            [[ "$scope" == "global" ]] && sync_global_shared
-            ;;
-        claude-code|codex|pi|dsh)
-            sync_universal
-            ;;
-        *)
-            echo "[sync] skipped (pass an agent to install an integration)"
-            ;;
-    esac
+    if [[ -n "$dry_run" ]]; then
+        echo "[dry-run] skip sync"
+    else
+        case "$agent" in
+            opencode)
+                echo "[sync] shared TS modules"
+                sync_shared
+                [[ "$scope" == "global" ]] && sync_global_shared
+                ;;
+            claude-code|codex|pi|dsh)
+                sync_universal
+                ;;
+            *)
+                echo "[sync] skipped (pass an agent to install an integration)"
+                ;;
+        esac
+    fi
 fi
 
 if [[ "$mode" == "all" || "$mode" == "deps" ]]; then
-    install_ts
-    case "$agent" in
-        opencode)
-            if [[ "$scope" == "global" ]]; then
-                install_opencode_global
-            else
-                install_opencode_local
-            fi
-            ;;
-        claude-code|codex|pi|dsh)
-            if [[ "$mode" == "deps" ]]; then
-                install_universal_deps
-            else
+    if [[ -n "$dry_run" ]]; then
+        echo "[dry-run] skip dependency install"
+        case "$agent" in
+            opencode) install_opencode_dry ;;
+            claude-code|codex|pi|dsh) install_universal ;;
+        esac
+    else
+        install_ts
+        case "$agent" in
+            opencode)
+                if [[ "$scope" == "global" ]]; then
+                    install_opencode_global
+                else
+                    install_opencode_local
+                fi
+                ;;
+            claude-code|codex|pi|dsh)
                 # npm install also runs the vendor sync via `prepare`.
                 install_universal_deps
-                install_universal
-            fi
-            ;;
-    esac
+                [[ "$mode" == "all" ]] && install_universal
+                ;;
+        esac
+    fi
 fi
 
 cat <<'EOF'

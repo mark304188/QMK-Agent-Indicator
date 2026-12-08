@@ -39,6 +39,7 @@ qmk-agent-indicator install claude-code   # 或 codex / pi / opencode / dsh
 ./install.sh                    # 只装控制脚本（ts 依赖）
 ./install.sh opencode           # 安装 OpenCode 插件（默认全局）
 ./install.sh opencode --local   # 只给当前项目安装
+./install.sh claude-code        # 或 codex / pi / dsh（转发给通用 npm 包）
 ```
 
 `opencode` 默认会：

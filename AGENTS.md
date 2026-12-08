@@ -214,6 +214,8 @@ Python 版额外支持 64 字节和 report descriptor 探测。
 ./install.sh opencode --local   # 只装到当前项目
 ./install.sh opencode --sync-only
 ./install.sh opencode --deps-only
+./install.sh claude-code        # 或 codex / pi / dsh（转发给通用包）
+./install.sh claude-code --dry-run
 ```
 
 全局安装会复制到 `~/.config/opencode/local-plugins/qmk-agent-indicator`，
