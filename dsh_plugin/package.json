@@ -4,6 +4,7 @@
   "private": true,
   "description": "QMK keyboard agent-status light for DeepSeek Harness, driven from the web page through WebHID (VIA raw HID).",
   "type": "module",
+  "license": "MIT",
   "exports": {
     ".": "./index.js",
     "./client": "./client.js",
@@ -25,5 +26,20 @@
     "client": {
       "platform": "web"
     }
-  }
+  },
+  "main": "index.js",
+  "directories": {
+    "doc": "docs",
+    "test": "test"
+  },
+  "scripts": {
+    "test": "node test/smoke.mjs"
+  },
+  "keywords": [
+    "qmk",
+    "via",
+    "webhid",
+    "deepseek-harness",
+    "status-indicator"
+  ]
 }
