@@ -55,6 +55,10 @@ DSH web 状态 ──▶ dsh_plugin/client.js ──▶ WebHID (VIA) ──▶ �
 `.opencode/qmk-agent-indicator.json` 一致。详细文档见
 `dsh_plugin/docs/DETAIL.md`。
 
+WebHID 只在安全上下文可用：页面必须是 `https://` 或
+`http://localhost` / `http://127.0.0.1`；局域网 IP 的普通 `http://`
+不会暴露 `navigator.hid`。
+
 ---
 
 ## 2. TUI 菜单逻辑（`opencode_plugin/src/tui.ts`）

@@ -5,6 +5,11 @@ DeepSeek Harness（DSH）网页插件：纯前端，通过浏览器 WebHID 直�
 
 **GitHub：<https://github.com/mark304188/QMK-Agent-Indicator>**
 
+> **WebHID 限制**：浏览器只在安全上下文暴露 `navigator.hid`，
+> 页面必须是 `https://` 或 `http://localhost` / `http://127.0.0.1`。
+> 通过局域网 IP 的普通 `http://`（或非安全页面）打开 DSH 时，
+> 插件无法连接键盘。
+
 | 状态 | 默认灯光 |
 |---|---|
 | 运行中 | 蓝色 Knight 1 |
