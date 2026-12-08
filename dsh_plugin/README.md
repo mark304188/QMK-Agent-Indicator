@@ -16,7 +16,7 @@ DeepSeek Harness（DSH）网页插件：纯前端，通过浏览器 WebHID 直�
 
 DSH 插件管理器 → 安装本地路径 `dsh_plugin/`。
 
-它是 npm 私有包 `dsh-qmk-agent-indicator`，以 symlink 方式安装；
+它是 npm 包 `dsh-qmk-agent-indicator`，以 symlink 方式安装；
 修改 `client.js` 后刷新页面即可，无需构建。
 
 ## 使用
