@@ -1,0 +1,131 @@
+# qmk-agent-indicator
+
+One QMK/VIA keyboard status light for **Claude Code**, **Codex**, **Pi**,
+**DSH** and **OpenCode**.
+
+**GitHub: <https://github.com/mark304188/QMK-Agent-Indicator>**
+
+The keyboard shows four states, with the same defaults and priority
+(`error > waiting > busy > done`) everywhere:
+
+| State | Default light | Meaning |
+| --- | --- | --- |
+| `busy` | blue Knight 1 | the agent is working |
+| `waiting` | orange breathing | a permission prompt / question is open |
+| `error` | red breathing | model or MCP error (30 s TTL) |
+| `done` | green breathing | nothing is running |
+
+## Install
+
+```bash
+npm install -g qmk-agent-indicator
+```
+
+Then install the adapter for each agent you use:
+
+```bash
+qmk-agent-indicator install claude-code
+qmk-agent-indicator install codex
+qmk-agent-indicator install pi
+qmk-agent-indicator install opencode
+qmk-agent-indicator install dsh
+```
+
+Add `--project` to write project-local config (`./.claude`, `./.codex`,
+`./.pi`) instead of the user config. Add `--dry-run` to see the target
+without writing.
+
+## How it works
+
+- **Claude Code** — merges command hooks into `~/.claude/settings.json`.
+  Each hook sends its JSON payload to `qmk-agent-indicator hook claude-code`.
+- **Codex** — merges command hooks into `~/.codex/hooks.json`. Trust the new
+  entries once in Codex's `/hooks` UI.
+- **Pi** — writes `~/.pi/agent/extensions/qmk-agent-indicator.ts`, which
+  forwards Pi lifecycle events to the shared state store.
+- **OpenCode** — copies the OpenCode server + TUI plugin to
+  `~/.config/opencode/local-plugins/qmk-agent-indicator` and adds it to the
+  global `opencode.json`.
+- **DSH** — installs the browser plugin path; DSH drives the keyboard through
+  WebHID from the page (see the [WebHID note](#dsh-webhid-note)).
+
+Claude Code, Codex and Pi share one on-disk state file
+(`~/.qmk-agent-indicator/state.json`), so the light aggregates sessions from
+all three agents. The OpenCode and DSH plugins keep their own in-process
+state, matching their existing behaviour.
+
+## Commands
+
+```bash
+qmk-agent-indicator list                 # compatible VIA keyboards
+qmk-agent-indicator status               # desired/applied state + store path
+qmk-agent-indicator state busy           # force one state
+qmk-agent-indicator preview              # cycle through the four states
+qmk-agent-indicator doctor               # devices, state file, detected agents
+```
+
+Hook commands are normally called by the agent:
+
+```bash
+echo '{"hook_event_name":"Stop","session_id":"s"}' | qmk-agent-indicator hook claude-code
+```
+
+## Configuration
+
+The per-project file is shared with the OpenCode plugin:
+
+```text
+<project>/.opencode/qmk-agent-indicator.json
+```
+
+```json
+{
+  "version": 1,
+  "device": "1209:5525",
+  "states": {
+    "busy":    { "effect": 20, "hue": 170, "sat": 255, "brightness": 128, "speed": 64 },
+    "waiting": { "effect": 2,  "hue": 21,  "sat": 255, "brightness": 128, "speed": 64 },
+    "done":    { "effect": 2,  "hue": 85,  "sat": 255, "brightness": 128, "speed": 64 },
+    "error":   { "effect": 2,  "hue": 0,   "sat": 255, "brightness": 128, "speed": 64 }
+  }
+}
+```
+
+`device` is optional (`VID:PID`); omit it to use the first compatible VIA
+keyboard. Edit the file directly, or use the OpenCode `/indicator` menu.
+
+## DSH WebHID note
+
+The DSH plugin runs in the browser and only works in a secure context:
+`https://` or `http://localhost` / `http://127.0.0.1`. A plain `http://` page
+opened through a LAN IP does not expose `navigator.hid`, so the plugin cannot
+connect to the keyboard.
+
+## Linux permissions
+
+```bash
+sudo ./install_udev.sh   # from the repository, or copy 99-qmk-agent-indicator.rules
+```
+
+Then replug the keyboard.
+
+## Development
+
+The repository is the single source of truth:
+
+- `ts/src/{via,config}.ts` — VIA transport and config protocol
+- `opencode_plugin/` — OpenCode plugin
+- `dsh_plugin/` — DSH browser plugin
+
+`scripts/sync-vendor.mjs` copies those files into this package; the generated
+copies are gitignored.
+
+```bash
+cd agent_plugin
+npm install
+npm test
+```
+
+## License
+
+MIT

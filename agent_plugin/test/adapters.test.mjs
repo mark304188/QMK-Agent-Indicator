@@ -1,0 +1,136 @@
+import assert from "node:assert/strict"
+import test from "node:test"
+
+import { mapClaudeEvent } from "../src/adapters/claude-code.ts"
+import { mapCodexEvent } from "../src/adapters/codex.ts"
+import { mapPiEvent } from "../src/adapters/pi.ts"
+
+test("claude: prompt and tools are busy", () => {
+  assert.deepEqual(mapClaudeEvent({ hook_event_name: "UserPromptSubmit", session_id: "s" }), {
+    kind: "begin",
+    session: "s",
+  })
+  assert.equal(mapClaudeEvent({ hook_event_name: "PreToolUse", session_id: "s" }).kind, "begin")
+  assert.equal(mapClaudeEvent({ hook_event_name: "PostToolUse", session_id: "s" }).kind, "begin")
+})
+
+test("claude: permission request is waiting", () => {
+  assert.deepEqual(
+    mapClaudeEvent({
+      hook_event_name: "PermissionRequest",
+      session_id: "s",
+      tool_use_id: "t1",
+    }),
+    { kind: "wait", id: "t1", session: "s" },
+  )
+})
+
+test("claude: notification types", () => {
+  assert.equal(
+    mapClaudeEvent({
+      hook_event_name: "Notification",
+      session_id: "s",
+      notification_type: "permission_prompt",
+    }).kind,
+    "wait",
+  )
+  assert.equal(
+    mapClaudeEvent({
+      hook_event_name: "Notification",
+      session_id: "s",
+      notification_type: "idle_prompt",
+    }).kind,
+    "end",
+  )
+  assert.equal(
+    mapClaudeEvent({
+      hook_event_name: "Notification",
+      session_id: "s",
+      notification_type: "auth_success",
+    }).kind,
+    "none",
+  )
+})
+
+test("claude: stop and failures", () => {
+  assert.deepEqual(mapClaudeEvent({ hook_event_name: "Stop", session_id: "s" }), {
+    kind: "end",
+    session: "s",
+  })
+  assert.deepEqual(mapClaudeEvent({ hook_event_name: "StopFailure", session_id: "s" }), {
+    kind: "fail",
+    session: "s",
+  })
+})
+
+test("claude: subagents get their own session", () => {
+  assert.deepEqual(
+    mapClaudeEvent({
+      hook_event_name: "SubagentStart",
+      session_id: "s",
+      agent_id: "worker",
+    }),
+    { kind: "begin", session: "s:agent:worker" },
+  )
+  assert.deepEqual(
+    mapClaudeEvent({
+      hook_event_name: "SubagentStop",
+      session_id: "s",
+      agent_id: "worker",
+    }),
+    { kind: "end", session: "s:agent:worker" },
+  )
+})
+
+test("codex: lifecycle mapping", () => {
+  assert.equal(mapCodexEvent({ hook_event_name: "SessionStart", session_id: "c" }).kind, "end")
+  assert.equal(mapCodexEvent({ hook_event_name: "UserPromptSubmit", session_id: "c" }).kind, "begin")
+  assert.equal(mapCodexEvent({ hook_event_name: "PreModelRequest", session_id: "c" }).kind, "begin")
+  assert.equal(mapCodexEvent({ hook_event_name: "Stop", session_id: "c" }).kind, "end")
+  assert.equal(mapCodexEvent({ hook_event_name: "Interrupt", session_id: "c" }).kind, "end")
+})
+
+test("codex: failed model request is an error", () => {
+  assert.deepEqual(
+    mapCodexEvent({
+      hook_event_name: "PostModelRequest",
+      session_id: "c",
+      status: "failed",
+    }),
+    { kind: "fail", session: "c" },
+  )
+  assert.equal(
+    mapCodexEvent({
+      hook_event_name: "PostModelRequest",
+      session_id: "c",
+      status: "completed",
+    }).kind,
+    "begin",
+  )
+})
+
+test("codex: permission request is waiting", () => {
+  assert.deepEqual(
+    mapCodexEvent({
+      hook_event_name: "PermissionRequest",
+      session_id: "c",
+      id: "p1",
+    }),
+    { kind: "wait", id: "p1", session: "c" },
+  )
+})
+
+test("pi: agent lifecycle", () => {
+  assert.equal(mapPiEvent({ event: "agent_start", session: "p" }).kind, "begin")
+  assert.equal(mapPiEvent({ event: "tool_call", session: "p" }).kind, "begin")
+  assert.equal(mapPiEvent({ event: "agent_end", session: "p" }).kind, "begin")
+  assert.equal(mapPiEvent({ event: "agent_settled", session: "p" }).kind, "end")
+  assert.equal(mapPiEvent({ event: "session_shutdown", session: "p" }).kind, "end")
+})
+
+test("pi: an errored run is an error", () => {
+  assert.deepEqual(mapPiEvent({ event: "agent_end", session: "p", error: true }), {
+    kind: "fail",
+    session: "p",
+  })
+})

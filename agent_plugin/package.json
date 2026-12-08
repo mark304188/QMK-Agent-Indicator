@@ -1,0 +1,52 @@
+{
+  "name": "qmk-agent-indicator",
+  "version": "0.1.0",
+  "description": "One QMK/VIA keyboard status light for Claude Code, Codex, Pi, DSH and OpenCode.",
+  "type": "module",
+  "license": "MIT",
+  "bin": {
+    "qmk-agent-indicator": "./bin/qmk-agent-indicator.mjs"
+  },
+  "exports": {
+    ".": "./src/core/indicator.ts",
+    "./core": "./src/core/indicator.ts",
+    "./config": "./src/core/config.ts",
+    "./via": "./src/core/via.ts",
+    "./store": "./src/core/store.ts",
+    "./adapters/claude-code": "./src/adapters/claude-code.ts",
+    "./adapters/codex": "./src/adapters/codex.ts",
+    "./adapters/pi": "./src/adapters/pi.ts",
+    "./adapters/opencode": "./src/adapters/opencode.ts",
+    "./adapters/dsh": "./src/adapters/dsh.ts"
+  },
+  "files": [
+    "bin",
+    "src",
+    "scripts",
+    "README.md"
+  ],
+  "scripts": {
+    "sync": "node scripts/sync-vendor.mjs",
+    "prepare": "node scripts/sync-vendor.mjs",
+    "pretest": "node scripts/sync-vendor.mjs",
+    "test": "node --test test/*.test.mjs",
+    "cli": "node src/cli.ts"
+  },
+  "keywords": [
+    "qmk",
+    "via",
+    "keyboard",
+    "status-indicator",
+    "claude-code",
+    "codex",
+    "pi",
+    "dsh",
+    "opencode"
+  ],
+  "dependencies": {
+    "node-hid": "^3.4.0"
+  },
+  "engines": {
+    "node": ">=22.18"
+  }
+}
