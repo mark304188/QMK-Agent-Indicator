@@ -17,7 +17,7 @@ import { join } from "node:path"
 
 import { mapClaudeEvent } from "./adapters/claude-code.ts"
 import { mapCodexEvent } from "./adapters/codex.ts"
-import { mapPiEvent } from "./adapters/pi.ts"
+import { mapOmpEvent, mapPiEvent } from "./adapters/pi.ts"
 import { eventOf, sessionOf, type HookAction } from "./adapters/types.ts"
 import { applyState, listViaDevices } from "./core/indicator.ts"
 import { debug } from "./core/log.ts"
@@ -27,6 +27,7 @@ import {
   uninstallClaudeCode,
 } from "./install/claude-code.ts"
 import { installCodex, uninstallCodex } from "./install/codex.ts"
+import { installOmp, ompExtensionPath } from "./install/omp.ts"
 import { installPi, piExtensionPath } from "./install/pi.ts"
 import { readJson, writeJson } from "./install/util.ts"
 
@@ -145,6 +146,7 @@ Agents:
   claude-code   Claude Code lifecycle hooks (~/.claude/settings.json)
   codex         Codex lifecycle hooks (~/.codex/hooks.json)
   pi            Pi extension (~/.pi/agent/extensions/)
+  omp           omp (Oh My Pi) extension (~/.omp/agent/extensions/)
   opencode      OpenCode server + TUI plugin
   dsh           DeepSeek Harness browser plugin (WebHID)
 
@@ -159,6 +161,7 @@ Examples:
   qmk-agent-indicator install claude-code
   qmk-agent-indicator install codex
   qmk-agent-indicator install pi
+  qmk-agent-indicator install omp
   qmk-agent-indicator install opencode
   qmk-agent-indicator state busy
 `)
@@ -173,6 +176,7 @@ async function runHook(agent: string, flags: Flags): Promise<void> {
         hook_event_name: flags.event,
         session_id: typeof flags.session === "string" ? flags.session : "default",
         error: Boolean(flags.error),
+        id: typeof flags.id === "string" ? flags.id : undefined,
       }
     } else {
       if (process.stdin.isTTY) return
@@ -239,6 +243,8 @@ function mapHook(agent: string, payload: any): HookAction {
       return mapCodexEvent(payload)
     case "pi":
       return mapPiEvent(payload)
+    case "omp":
+      return mapOmpEvent(payload)
     default:
       throw new Error(`unknown hook agent: ${agent}`)
   }
@@ -367,6 +373,11 @@ async function runInstall(agent: string, flags: Flags): Promise<void> {
       reportInstall("Pi extension", result.path, dryRun, result.backup)
       break
     }
+    case "omp": {
+      const result = installOmp({ project, dryRun })
+      reportInstall("omp extension", result.path, dryRun, result.backup)
+      break
+    }
     case "opencode": {
       const { installOpencode } = await import("./install/opencode.ts")
       const result = installOpencode({
@@ -392,7 +403,7 @@ async function runInstall(agent: string, flags: Flags): Promise<void> {
       break
     }
     default:
-      throw new Error(`unknown agent "${agent}" (claude-code, codex, pi, opencode, dsh)`)
+      throw new Error(`unknown agent "${agent}" (claude-code, codex, pi, omp, opencode, dsh)`)
   }
 }
 
@@ -415,6 +426,12 @@ function runUninstall(agent: string, flags: Flags): void {
       const path = piExtensionPath(project)
       if (!dryRun && existsSync(path)) rmSync(path, { force: true })
       reportInstall("Pi extension removed", path, dryRun)
+      break
+    }
+    case "omp": {
+      const path = ompExtensionPath(project)
+      if (!dryRun && existsSync(path)) rmSync(path, { force: true })
+      reportInstall("omp extension removed", path, dryRun)
       break
     }
     case "opencode": {
@@ -476,6 +493,7 @@ function runDoctor(): void {
     ["claude-code", join(homedir(), ".claude", "settings.json")],
     ["codex", join(process.env.CODEX_HOME ?? join(homedir(), ".codex"), "hooks.json")],
     ["pi", join(homedir(), ".pi", "agent", "extensions", "qmk-agent-indicator.ts")],
+    ["omp", join(homedir(), ".omp", "agent", "extensions", "qmk-agent-indicator.ts")],
     ["opencode", globalOpencodePluginDir()],
     ["dsh", join(homedir(), ".dsh")],
   ]

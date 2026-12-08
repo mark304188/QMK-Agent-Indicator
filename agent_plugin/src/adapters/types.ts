@@ -51,6 +51,8 @@ export function waitingId(payload: HookPayload, fallback: string): string {
     payload.toolUseId ??
     payload.permission_request_id ??
     payload.permissionRequestId ??
+    payload.approvalId ??
+    payload.reviewId ??
     payload.id
   return typeof value === "string" && value.length > 0 ? value : fallback
 }

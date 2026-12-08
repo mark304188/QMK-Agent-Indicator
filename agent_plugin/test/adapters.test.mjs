@@ -3,7 +3,7 @@ import test from "node:test"
 
 import { mapClaudeEvent } from "../src/adapters/claude-code.ts"
 import { mapCodexEvent } from "../src/adapters/codex.ts"
-import { mapPiEvent } from "../src/adapters/pi.ts"
+import { mapOmpEvent, mapPiEvent } from "../src/adapters/pi.ts"
 
 test("claude: prompt and tools are busy", () => {
   assert.deepEqual(mapClaudeEvent({ hook_event_name: "UserPromptSubmit", session_id: "s" }), {
@@ -141,4 +141,48 @@ test("pi: an errored run is an error", () => {
     kind: "fail",
     session: "p",
   })
+})
+
+test("omp: lifecycle, approvals and retries", () => {
+  assert.equal(mapOmpEvent({ event: "agent_start", session: "o" }).kind, "begin")
+  assert.equal(mapOmpEvent({ event: "tool_call", session: "o" }).kind, "begin")
+  assert.equal(mapOmpEvent({ event: "turn_end", session: "o" }).kind, "begin")
+  // agent_end is notification-only and may be followed by a continuation.
+  assert.equal(mapOmpEvent({ event: "agent_end", session: "o" }).kind, "none")
+  assert.equal(mapOmpEvent({ event: "session_stop", session: "o" }).kind, "end")
+  assert.equal(mapOmpEvent({ event: "session_shutdown", session: "o" }).kind, "end")
+})
+
+test("omp: a tool approval or plan review waits for the user", () => {
+  assert.deepEqual(
+    mapOmpEvent({ event: "tool_approval_requested", session: "o", approvalId: "a1" }),
+    { kind: "wait", id: "a1", session: "o" },
+  )
+  assert.deepEqual(
+    mapOmpEvent({ event: "plan_review_requested", session: "o", reviewId: "r1" }),
+    { kind: "wait", id: "r1", session: "o" },
+  )
+  assert.deepEqual(
+    mapOmpEvent({ event: "tool_approval_resolved", session: "o", approvalId: "a1" }),
+    { kind: "resolve", id: "a1" },
+  )
+})
+
+test("omp: an auto-retry is an error and a successful retry recovers", () => {
+  assert.deepEqual(
+    mapOmpEvent({ event: "auto_retry_start", session: "o" }),
+    { kind: "fail", session: "o" },
+  )
+  assert.deepEqual(
+    mapOmpEvent({ event: "auto_retry_end", session: "o", error: false }),
+    { kind: "begin", session: "o" },
+  )
+  assert.deepEqual(
+    mapOmpEvent({ event: "auto_retry_end", session: "o", error: true }),
+    { kind: "fail", session: "o" },
+  )
+  assert.deepEqual(
+    mapOmpEvent({ event: "retry_fallback_succeeded", session: "o" }),
+    { kind: "begin", session: "o" },
+  )
 })

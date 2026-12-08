@@ -96,6 +96,38 @@ test("pi install writes an extension that forwards events", () => {
   }
 })
 
+test("omp install uses the omp directory and its own event set", () => {
+  const { home, cleanup } = tempHome()
+  try {
+    const result = run(["install", "omp"], { HOME: home })
+    assert.equal(result.status, 0, result.stderr)
+
+    const file = join(home, ".omp", "agent", "extensions", "qmk-agent-indicator.ts")
+    const source = readFileSync(file, "utf8")
+    assert.match(source, /session_stop/)
+    assert.match(source, /tool_approval_requested/)
+    assert.match(source, /auto_retry_start/)
+    assert.doesNotMatch(source, /agent_settled/)
+    assert.match(source, /hook.*omp/s)
+  } finally {
+    cleanup()
+  }
+})
+
+test("pi install does not register omp-only events", () => {
+  const { home, cleanup } = tempHome()
+  try {
+    const result = run(["install", "pi"], { HOME: home })
+    assert.equal(result.status, 0, result.stderr)
+
+    const file = join(home, ".pi", "agent", "extensions", "qmk-agent-indicator.ts")
+    const source = readFileSync(file, "utf8")
+    assert.doesNotMatch(source, /session_stop|tool_approval_requested/)
+  } finally {
+    cleanup()
+  }
+})
+
 test("dry-run does not write", () => {
   const { home, cleanup } = tempHome()
   try {
