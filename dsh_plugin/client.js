@@ -21,13 +21,13 @@
  */
 
 window.__ModuleLoader__.load({
-  id: '@local/qmk-agent-indicator',
+  id: 'dsh-qmk-agent-indicator',
   factory(require) {
     const React = require('react');
     const h = React.createElement;
     const { useEffect, useState } = React;
 
-    const NS = '@local/qmk-agent-indicator';
+    const NS = 'dsh-qmk-agent-indicator';
     const STORAGE_KEY = 'qmk-agent-indicator.config.v1';
 
     // --- VIA raw HID protocol (shared with ts/src/via.ts) -------------------

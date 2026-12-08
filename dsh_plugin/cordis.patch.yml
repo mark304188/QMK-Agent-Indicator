@@ -9,4 +9,4 @@
 # OpenCode plugin's logic (https://github.com/mark304188/QMK-Agent-Indicator).
 - insert:
     - id: qmk-agent-indicator
-      name: '@local/qmk-agent-indicator'
+      name: 'dsh-qmk-agent-indicator'

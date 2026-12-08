@@ -37,7 +37,7 @@ delete globalThis.navigator;
 const code = readFileSync(new URL('../client.js', import.meta.url), 'utf8');
 new Function(code)();
 
-assert('bundle registers with the loader', moduleDef && moduleDef.id === '@local/qmk-agent-indicator');
+assert('bundle registers with the loader', moduleDef && moduleDef.id === 'dsh-qmk-agent-indicator');
 
 const plugin = moduleDef.factory((spec) => {
   assert('bundle requires react only', spec === 'react');

@@ -163,7 +163,7 @@ DSH 网页状态 ──▶ dsh_plugin/client.js ──▶ WebHID (VIA) ──▶
 ```
 
 安装：DSH 插件管理器 → 安装本地路径 `dsh_plugin/`。它是 npm 私有包
-`@local/qmk-agent-indicator`，以 symlink 方式安装——改 `client.js` 后
+`dsh-qmk-agent-indicator`，以 symlink 方式安装——改 `client.js` 后
 刷新网页即生效，无需重装。
 
 使用：

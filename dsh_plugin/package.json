@@ -1,5 +1,5 @@
 {
-  "name": "@local/qmk-agent-indicator",
+  "name": "dsh-qmk-agent-indicator",
   "version": "1.0.0",
   "private": true,
   "description": "QMK keyboard agent-status light for DeepSeek Harness, driven from the web page through WebHID (VIA raw HID).",
