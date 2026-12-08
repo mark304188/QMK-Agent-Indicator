@@ -1,9 +1,13 @@
 # QMK 状态指示灯 / QMK Agent Indicator
 
-把一块支持 VIA 的 QMK 键盘变成 AI agent 的物理状态灯。本插件是**纯前端插件**：
-四种 agent 状态在 DSH 网页前端已经可见，插件在浏览器里观察这些状态，并通过
-**WebHID（VIA raw HID 协议）** 直接驱动键盘灯效——与 usevia.app 同一套线上协议，
-不需要 Host 侧做任何事。
+把一块支持 VIA 的 QMK 键盘变成 AI agent 的物理状态灯。本插件是**独立网页版**，
+也是纯前端插件：四种 agent 状态在 DSH 网页前端已经可见，插件在浏览器里观察
+这些状态，并通过 **WebHID（VIA raw HID 协议）** 直接驱动键盘灯效——与
+usevia.app 同一套线上协议，不需要 Host 侧做任何事。
+
+> 通用 npm 包 `qmk-agent-indicator` 的 `install dsh` 安装的是 Host 版：
+> DSH Host 事件 → 共享状态机 → node-hid。它与本网页版互不依赖，
+> 不要同时驱动同一把键盘。
 
 Port of <https://github.com/mark304188/QMK-Agent-Indicator> (OpenCode plugin) to the
 DeepSeek Harness web GUI, with the same state machine, defaults and priority rules.

@@ -20,17 +20,17 @@ opencode_plugin/      OpenCode 插件（server + TUI）
   src/tui.ts          TUI：/indicator 菜单、选择键盘
   src/via.ts          由 install.sh 从 ts/src 生成（gitignore）
   src/config.ts       由 install.sh 从 ts/src 生成（gitignore）
-dsh_plugin/           DSH 网页插件（纯前端，WebHID，无构建）
+dsh_plugin/           DSH 独立网页插件（纯前端，WebHID，无构建）
   client.js           浏览器 bundle：状态机 + VIA over WebHID + UI
-  index.js            host 侧空桩（纯前端插件）
+  index.js            host 侧空壳（仅插件清单需要）
   test/smoke.mjs      无头冒烟测试（stub WebHID，36 项断言）
 agent_plugin/         通用 npm 包 qmk-agent-indicator（多 agent）
   src/core/           共享状态机 + VIA/config（由 sync-vendor 生成）
-  src/adapters/       事件 → 状态的纯映射（Claude/Codex/Pi/omp）
-  src/install/        各 agent 的安装器（settings/hooks/extension）
-  src/vendor/         同步来的 OpenCode/DSH 插件（gitignore）
+  src/adapters/       事件 → 状态的纯映射（Claude/Codex/Pi/omp/DSH Host）
+  src/install/        各 agent 的安装器（settings/hooks/extension/DSH Host）
+  src/vendor/         同步来的 OpenCode 插件（gitignore）
   dist/               编译产物，npm 包实际运行的文件（gitignore）
-  scripts/sync-vendor.mjs  从 ts/、opencode_plugin/、dsh_plugin/ 复制实现
+  scripts/sync-vendor.mjs  从 ts/、opencode_plugin/ 复制实现
 install.sh            同步共享 TS 文件 + 安装依赖（agent 参数）
 .opencode/            运行时配置/刷新信号（gitignore，不随仓库分发）
 99-qmk-agent-indicator.rules, install_udev.sh   Linux hidraw 权限
@@ -49,31 +49,45 @@ OpenCode events ──▶ opencode_plugin/src/index.ts
 
 Python 版是独立备用路径，读取同一份配置、同样的状态名。
 
-DSH 版是纯网页前端（`dsh_plugin/`）：状态直接取自 DSH 网页已有的会话
-状态，键盘由浏览器 WebHID 按 VIA raw HID 直连，不经 host、无共享文件
-拷贝（`ts/src/via.ts` 依赖 node-hid，浏览器里用不了，VIA 传输按 WebHID
-重写在 `client.js` 中）：
+DSH 有两套实现。**独立网页版**（`dsh_plugin/`）是纯前端：状态直接取自
+DSH 网页已有的会话状态，键盘由浏览器 WebHID 按 VIA raw HID 直连，不经
+host、无共享文件拷贝（`ts/src/via.ts` 依赖 node-hid，浏览器里用不了，
+VIA 传输按 WebHID 重写在 `client.js` 中）：
 
 ```text
 DSH web 状态 ──▶ dsh_plugin/client.js ──▶ WebHID (VIA) ──▶ 键盘
 ```
 
-配置存浏览器 localStorage（`qmk-agent-indicator.config.v1`），字段与
+**集成包 DSH Host 版**（`qmk-agent-indicator install dsh`）生成
+`~/.qmk-agent-indicator/dsh-plugin/`：Host 插件监听
+`api-session/status`、`api-session/error`、`session/event`，再调用
+`qmk-agent-indicator hook dsh`，复用共享状态机和 node-hid：
+
+```text
+DSH Host events ──▶ ~/.qmk-agent-indicator/dsh-plugin/index.js
+                        │ spawn hook dsh
+                        ▼
+                  agent_plugin/src/cli.ts (shared state + node-hid)
+```
+
+两套互不依赖：集成包不携带 WebHID bundle，网页版也不使用 node-hid 或
+共享状态文件。网页版配置存浏览器 localStorage
+（`qmk-agent-indicator.config.v1`），字段与
 `.opencode/qmk-agent-indicator.json` 一致。详细文档见
 `dsh_plugin/docs/DETAIL.md`。
 
-通用包（`agent_plugin/`）把 hook 型 agent 接到同一套状态机：
+通用包（`agent_plugin/`）把 hook 型 agent 和 DSH Host 接到同一套状态机：
 
 ```text
-Claude/Codex/Pi/omp hooks ──▶ agent_plugin/src/cli.ts
-                              │ ~/.qmk-agent-indicator/state.json
-                              ▼
-                       agent_plugin/src/core/via.ts (node-hid)
+Claude/Codex/Pi/omp hooks + DSH Host events ──▶ agent_plugin/src/cli.ts
+                                                  │ ~/.qmk-agent-indicator/state.json
+                                                  ▼
+                                           agent_plugin/src/core/via.ts (node-hid)
 ```
 
-WebHID 只在安全上下文可用：页面必须是 `https://` 或
+WebHID 只在安全上下文可用（仅 DSH 独立网页版）：页面必须是 `https://` 或
 `http://localhost` / `http://127.0.0.1`；局域网 IP 的普通 `http://`
-不会暴露 `navigator.hid`。
+不会暴露 `navigator.hid`。集成包 DSH Host 版用 node-hid，不受此限制。
 
 ---
 
@@ -233,17 +247,20 @@ qmk-agent-indicator install codex         # ~/.codex/hooks.json + 信任
 qmk-agent-indicator install pi            # ~/.pi/agent/extensions/
 qmk-agent-indicator install omp           # ~/.omp/agent/extensions/
 qmk-agent-indicator install opencode      # 复用现有插件
-qmk-agent-indicator install dsh           # 复用现有 WebHID 插件
+qmk-agent-indicator install dsh           # DSH Host 插件（node-hid）
 ```
 
 - `--project` 写项目级配置；`--dry-run` 只打印目标。
-- Claude Code / Codex / Pi / omp 共享 `~/.qmk-agent-indicator/state.json`。
+- Claude Code / Codex / Pi / omp / DSH Host 共享
+  `~/.qmk-agent-indicator/state.json`。
 - Codex 安装器同时写 `~/.codex/config.toml` 的 `[hooks.state]` 信任哈希
   （`sha256` over Codex 规范化后的 hook identity），安装后重启 Codex 即可
   运行；升级 Codex 后若信任格式变化，重新执行 `install codex`。
-- 修改 `ts/src`、`opencode_plugin`、`dsh_plugin` 后，在 `agent_plugin/`
+- 修改 `ts/src`、`opencode_plugin` 后，在 `agent_plugin/`
   执行 `npm run sync`；改 `agent_plugin/src/` 后执行 `npm run build`
   （npm 包发布的是 `dist/`，Node 不能 strip `node_modules` 里的 `.ts`）。
+  `dsh_plugin/` 是独立网页插件，不参与 vendoring；集成包的 DSH Host
+  插件由安装器生成。
 
 ### TS 控制脚本
 
@@ -310,15 +327,16 @@ agent 事件/状态 ──▶ qmk-agent-indicator-ts/via（或 python CLI state�
 ```
 
 `agent_plugin/` 就是这个模式的通用实现：Claude Code / Codex / Pi / omp 的
-hooks/extension 只负责把事件转成 `begin/end/wait/resolve/fail`，由
-`src/core/store.ts` 统一计算状态，再由 `src/core/via.ts` 下发。
-OpenCode 与 DSH 则通过 `sync-vendor.mjs` 复用各自现有插件。
+hooks/extension 和 DSH Host 事件只负责把事件转成
+`begin/end/wait/resolve/fail`，由 `src/core/store.ts` 统一计算状态，再由
+`src/core/via.ts` 下发。OpenCode 通过 `sync-vendor.mjs` 复用现有插件；
+DSH 集成包生成 Host 插件，独立网页版则保留自己的 WebHID 实现。
 
 `store.ts` 把 error 记成时间戳；CLI 应用 error 后会启动一个 detached
 timer，30s 后自动恢复真实状态（`QMK_AGENT_INDICATOR_ERROR_TTL_MS` 可改），
 不需要等下一个 hook 事件。
 
-DSH 版（`dsh_plugin/`）是另一个完整实例：纯前端、无 host
+DSH 独立网页版（`dsh_plugin/`）是另一个完整实例：纯前端、无 host
 逻辑、状态源换成 DSH 网页会话状态、传输换成浏览器 WebHID。
 
 映射：

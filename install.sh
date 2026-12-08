@@ -25,7 +25,7 @@ Usage: ./install.sh [opencode|claude-code|codex|pi|omp|dsh] [options]
   codex        install Codex hooks
   pi           install the Pi extension
   omp          install the omp (Oh My Pi) extension
-  dsh          show the DSH plugin path (or use --link)
+  dsh          install the DSH Host plugin (or use --link)
   --local      project-local install (OpenCode local / universal --project)
   --global     global install (default)
   --dry-run    print targets without writing

@@ -3,6 +3,10 @@
 DeepSeek Harness（DSH）网页插件：纯前端，通过浏览器 WebHID 直连 QMK/VIA
 键盘，把 DSH 的会话状态显示为键盘灯。
 
+这是**独立网页版**。通用 npm 包里的 `qmk-agent-indicator install dsh`
+安装的是 Host 版（node-hid + 共享状态机）；两套实现不要同时驱动同一把
+键盘，按场景选一个即可。
+
 **GitHub：<https://github.com/mark304188/QMK-Agent-Indicator>**
 
 > **WebHID 限制**：浏览器只在安全上下文暴露 `navigator.hid`，

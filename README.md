@@ -5,7 +5,8 @@
 
 默认实现是纯 TypeScript（`node-hid`，不需要 Python）；Python 版保留为备用。
 通用 npm 包 `qmk-agent-indicator`（`agent_plugin/`）为 Claude Code、Codex、
-Pi、omp 提供 hooks/extension 适配层，并复用 OpenCode、DSH 的现有插件。
+Pi、omp、DSH 提供 hooks / extension / Host 适配层，并复用 OpenCode 的现有
+插件；DSH 另外保留一个独立的纯前端 WebHID 插件 `dsh_plugin/`。
 四状态、优先级与配置语义在所有版本间一致。
 
 | 状态 | 默认灯光 |
@@ -53,7 +54,9 @@ qmk-agent-indicator install claude-code   # 或 codex / pi / opencode / dsh
 `opencode.jsonc`，只对当前项目生效。
 只同步文件或只装依赖：`./install.sh opencode --sync-only` / `--deps-only`。
 未来接入其他 coding agent 时新增 agent 参数即可，控制层不变。
-DSH 网页插件无需安装脚本，在 DSH 插件管理器里安装本地路径即可（见下文第 4 节）。
+DSH 有两套实现：`qmk-agent-indicator install dsh` 安装 Host 插件（node-hid）；
+仓库里的 `dsh_plugin/` 是独立的纯前端 WebHID 插件，在 DSH 插件管理器里
+安装本地路径即可（见第 4 节）。
 
 Linux 再执行 `sudo ./install_udev.sh` 并拔插键盘。
 
@@ -63,8 +66,8 @@ Linux 再执行 `sudo ./install_udev.sh` 并拔插键盘。
 ts/                   纯 TypeScript 控制脚本（via / config / cli，单一来源）
 python/               Python 控制脚本（备用）
 opencode_plugin/      OpenCode 插件（server + TUI）
-dsh_plugin/           DSH 网页插件（纯前端，WebHID，无构建）
-agent_plugin/         通用 npm 包（Claude Code / Codex / Pi / omp / DSH / OpenCode）
+dsh_plugin/           DSH 独立网页插件（纯前端，WebHID，无构建）
+agent_plugin/         通用 npm 包（Claude Code / Codex / Pi / omp / DSH Host / OpenCode）
 install.sh            同步共享 TS 文件 + 安装依赖（agent 参数）
 .opencode/            运行时配置/刷新信号（gitignore，不随仓库分发）
 99-qmk-agent-indicator.rules, install_udev.sh   Linux hidraw 权限
@@ -185,11 +188,12 @@ qmk-agent-indicator install dsh
 | Pi | `~/.pi/agent/extensions/qmk-agent-indicator.ts` | extension 转发事件 |
 | omp | `~/.omp/agent/extensions/qmk-agent-indicator.ts` | extension 转发事件（`session_stop` 收尾，授权/重试单独映射） |
 | OpenCode | `~/.config/opencode/local-plugins/qmk-agent-indicator` | 复用现有 server + TUI 插件 |
-| DSH | `dsh_plugin/`（WebHID） | 复用现有纯前端插件，可用 `--link` 软链 |
+| DSH（集成包） | `~/.qmk-agent-indicator/dsh-plugin` | DSH Host 插件，node-hid，共享状态机 |
+| DSH（独立网页版） | `dsh_plugin/` | 纯前端 WebHID，浏览器直连 |
 
-Claude Code / Codex / Pi / omp 共享 `~/.qmk-agent-indicator/state.json`，
-优先级和 30s error TTL 与 OpenCode/DSH 一致。`--project` 写项目级配置，
-`--dry-run` 只打印目标路径。
+Claude Code / Codex / Pi / omp / DSH Host 共享
+`~/.qmk-agent-indicator/state.json`，优先级和 30s error TTL 与
+OpenCode/独立网页版一致。`--project` 写项目级配置，`--dry-run` 只打印目标路径。
 
 常用命令：
 
@@ -202,26 +206,66 @@ qmk-agent-indicator doctor
 ```
 
 > 代码复用：`agent_plugin/scripts/sync-vendor.mjs` 从 `ts/src/`、
-> `opencode_plugin/`、`dsh_plugin/` 复制实现，生成文件已 gitignore。
+> `opencode_plugin/` 复制实现，生成文件已 gitignore。DSH 独立网页插件
+> `dsh_plugin/` 不参与 vendoring；集成包的 DSH Host 插件由安装器生成。
 > 发布前 `npm run build` 把 `src/` 编译到 `dist/`（Node 不能在
 > `node_modules` 里 strip `.ts`）。
 
 ---
 
-## 4. DSH 网页插件（DeepSeek Harness）
+## 4. DSH（DeepSeek Harness）
 
-纯前端插件：四种 agent 状态在 DSH 网页上本来就可见，`dsh_plugin/`
-只负责在浏览器里把它们转成键盘灯效——键盘由 **WebHID** 直连，走同一
-VIA raw HID 协议（参考 [usevia.app](https://www.usevia.app/)），不经
-host、不用 node-hid、也不需要 udev 规则。
+DSH 有两套互不影响的实现：集成包里的 **Host 插件**，和仓库里的
+**独立网页插件**。集成包不携带 WebHID bundle，独立网页插件也不使用
+node-hid 或共享状态文件。
+
+### 4.1 DSH Host（集成包，node-hid）
+
+```bash
+qmk-agent-indicator install dsh
+# 然后在 DSH 插件管理器里添加 ~/.qmk-agent-indicator/dsh-plugin
+# 或：qmk-agent-indicator install dsh --link <dsh-plugin-dir>
+```
+
+安装器生成一个 DSH Host 插件，监听 Harness Host 的会话事件，并把它们
+转成共享状态机的 `hook dsh` 事件：
+
+```text
+DSH Host events ──▶ generated index.js ──▶ qmk-agent-indicator hook dsh
+                                             │ ~/.qmk-agent-indicator/state.json
+                                             ▼
+                                        node-hid (VIA) ──▶ 键盘
+```
+
+| DSH Host 事件 | 状态 |
+|---|---|
+| `api-session/status` running | `busy` |
+| `api-session/status` idle | `done` |
+| `api-session/error` / `turn/end`（error） | `error`（30s TTL） |
+| `approval/asked` | `waiting` |
+| `ask_user_question` 的 `tool/call` | `waiting` |
+| `approval/decided` / 对应 `tool/result` | 解除 `waiting` |
+
+它与 Claude Code / Codex / Pi / omp 共享同一个状态文件和优先级
+（error > waiting > busy > done）。每个会话的 `cwd` 会传给 CLI，因此
+项目里的 `.opencode/qmk-agent-indicator.json` 仍然生效。
+
+限制：Host 模式要求键盘接在 **DSH Host 所在机器**上，并且 DSH Host
+进程有 hidraw 访问权限。浏览器/远程主机场景请用下面的独立网页插件。
+
+### 4.2 DSH 独立网页插件（WebHID）
+
+`dsh_plugin/` 是单独的 npm 包 `dsh-qmk-agent-indicator`，**纯前端**：
+四种 agent 状态在 DSH 网页上本来就可见，插件在浏览器里观察这些状态，
+并通过 **WebHID** 直接驱动键盘——与 usevia.app 同一套 VIA raw HID
+协议，不经 Host、不用 node-hid、也不需要 udev 规则。
 
 ```text
 DSH 网页状态 ──▶ dsh_plugin/client.js ──▶ WebHID (VIA) ──▶ 键盘
 ```
 
-安装：DSH 插件管理器 → 安装本地路径 `dsh_plugin/`。它是 npm 包
-`dsh-qmk-agent-indicator`，以 symlink 方式安装——改 `client.js` 后
-刷新网页即生效，无需重装。
+安装：DSH 插件管理器 → 安装本地路径 `dsh_plugin/`。它以 symlink 方式
+安装，改 `client.js` 后刷新网页即生效，无需重装。
 
 使用：
 
@@ -334,6 +378,7 @@ HSV hue：`0` 红、`85` 绿、`170` 蓝。
 | `Cannot find module 'node-hid'` | 在对应目录执行 `npm install` |
 | `Cannot find package 'solid-js'` | 由 OpenCode 运行时提供；本地测试可 `npm i -D solid-js` |
 | 插件不生效 | `/reload` 或 `opencode service restart`；看 `/tmp/qmk-agent-indicator.log` |
-| DSH 侧栏没有状态点 | 刷新网页；插件管理器确认已启用；看浏览器控制台报错 |
-| DSH 配对按钮无反应 | 非 `localhost` / HTTPS 页面没有 `navigator.hid`（Chrome 安全要求） |
+| DSH Host 灯不亮 | `qmk-agent-indicator install dsh` 后在 DSH 插件管理器启用 `~/.qmk-agent-indicator/dsh-plugin`；确认键盘接在 Host 机器；看 `qmk-agent-indicator status` 和 `/tmp/qmk-agent-indicator.log` |
+| DSH 网页版侧栏没有状态点 | 刷新网页；插件管理器确认已启用 `dsh_plugin/`；看浏览器控制台报错 |
+| DSH 网页版配对按钮无反应 | 非 `localhost` / HTTPS 页面没有 `navigator.hid`（Chrome 安全要求），或改用 Host 版 |
 | Python 报 `Unable to load ... hidapi.dll` | 两个 `hid` 包冲突；`pip uninstall -y hid hidapi` 后按平台重装 |
