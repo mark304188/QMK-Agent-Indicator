@@ -28,6 +28,8 @@ agent_plugin/         通用 npm 包 qmk-agent-indicator（多 agent）
   src/core/           共享状态机 + VIA/config（由 sync-vendor 生成）
   src/adapters/       事件 → 状态的纯映射（Claude/Codex/Pi）
   src/install/        各 agent 的安装器（settings/hooks/extension）
+  src/vendor/         同步来的 OpenCode/DSH 插件（gitignore）
+  dist/               编译产物，npm 包实际运行的文件（gitignore）
   scripts/sync-vendor.mjs  从 ts/、opencode_plugin/、dsh_plugin/ 复制实现
 install.sh            同步共享 TS 文件 + 安装依赖（agent 参数）
 .opencode/            运行时配置/刷新信号（gitignore，不随仓库分发）
@@ -234,7 +236,8 @@ qmk-agent-indicator install dsh           # 复用现有 WebHID 插件
 - `--project` 写项目级配置；`--dry-run` 只打印目标。
 - Claude Code / Codex / Pi 共享 `~/.qmk-agent-indicator/state.json`。
 - 修改 `ts/src`、`opencode_plugin`、`dsh_plugin` 后，在 `agent_plugin/`
-  执行 `npm run sync` 重新生成 vendor 副本。
+  执行 `npm run sync`；改 `agent_plugin/src/` 后执行 `npm run build`
+  （npm 包发布的是 `dist/`，Node 不能 strip `node_modules` 里的 `.ts`）。
 
 ### TS 控制脚本
 

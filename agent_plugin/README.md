@@ -118,12 +118,15 @@ The repository is the single source of truth:
 - `dsh_plugin/` — DSH browser plugin
 
 `scripts/sync-vendor.mjs` copies those files into this package; the generated
-copies are gitignored.
+copies are gitignored. `npm run build` compiles `src/` to `dist/` (published
+packages ship JavaScript, because Node cannot strip types from files inside
+`node_modules`).
 
 ```bash
 cd agent_plugin
-npm install
+npm install     # syncs vendor copies and builds dist/
 npm test
+npm run build   # recompile after editing src/
 ```
 
 ## License

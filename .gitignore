@@ -16,3 +16,5 @@ opencode_plugin/src/config.ts
 agent_plugin/src/core/via.ts
 agent_plugin/src/core/config.ts
 agent_plugin/src/vendor/
+# compiled by agent_plugin `npm run build`
+agent_plugin/dist/

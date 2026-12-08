@@ -200,6 +200,8 @@ qmk-agent-indicator doctor
 
 > 代码复用：`agent_plugin/scripts/sync-vendor.mjs` 从 `ts/src/`、
 > `opencode_plugin/`、`dsh_plugin/` 复制实现，生成文件已 gitignore。
+> 发布前 `npm run build` 把 `src/` 编译到 `dist/`（Node 不能在
+> `node_modules` 里 strip `.ts`）。
 
 ---
 

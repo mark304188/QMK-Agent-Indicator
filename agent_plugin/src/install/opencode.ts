@@ -16,7 +16,7 @@ import { fileURLToPath } from "node:url"
 import { readJson, writeJson, writeText } from "./util.ts"
 
 export function vendoredOpencodeDir(): string {
-  return fileURLToPath(new URL("../vendor/opencode", import.meta.url))
+  return fileURLToPath(new URL("../../src/vendor/opencode", import.meta.url))
 }
 
 export function globalOpencodePluginDir(): string {

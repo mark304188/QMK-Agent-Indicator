@@ -9,4 +9,4 @@
 import { fileURLToPath } from "node:url"
 
 /** Absolute path of the vendored DSH plugin (browser bundle + manifest). */
-export const DSH_PLUGIN_DIR = fileURLToPath(new URL("../vendor/dsh", import.meta.url))
+export const DSH_PLUGIN_DIR = fileURLToPath(new URL("../../src/vendor/dsh", import.meta.url))

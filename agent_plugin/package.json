@@ -8,26 +8,28 @@
     "qmk-agent-indicator": "./bin/qmk-agent-indicator.mjs"
   },
   "exports": {
-    ".": "./src/core/indicator.ts",
-    "./core": "./src/core/indicator.ts",
-    "./config": "./src/core/config.ts",
-    "./via": "./src/core/via.ts",
-    "./store": "./src/core/store.ts",
-    "./adapters/claude-code": "./src/adapters/claude-code.ts",
-    "./adapters/codex": "./src/adapters/codex.ts",
-    "./adapters/pi": "./src/adapters/pi.ts",
-    "./adapters/opencode": "./src/adapters/opencode.ts",
-    "./adapters/dsh": "./src/adapters/dsh.ts"
+    ".": "./dist/core/indicator.js",
+    "./core": "./dist/core/indicator.js",
+    "./config": "./dist/core/config.js",
+    "./via": "./dist/core/via.js",
+    "./store": "./dist/core/store.js",
+    "./adapters/claude-code": "./dist/adapters/claude-code.js",
+    "./adapters/codex": "./dist/adapters/codex.js",
+    "./adapters/pi": "./dist/adapters/pi.js",
+    "./adapters/opencode": "./dist/adapters/opencode.js",
+    "./adapters/dsh": "./dist/adapters/dsh.js"
   },
   "files": [
     "bin",
-    "src",
+    "dist",
+    "src/vendor",
     "scripts",
     "README.md"
   ],
   "scripts": {
     "sync": "node scripts/sync-vendor.mjs",
-    "prepare": "node scripts/sync-vendor.mjs",
+    "build": "tsc -p tsconfig.build.json",
+    "prepare": "npm run sync && npm run build",
     "pretest": "node scripts/sync-vendor.mjs",
     "test": "node --test test/*.test.mjs",
     "cli": "node src/cli.ts"
@@ -48,5 +50,9 @@
   },
   "engines": {
     "node": ">=22.18"
+  },
+  "devDependencies": {
+    "@types/node": "^22.20.7",
+    "typescript": "^5.9.3"
   }
 }

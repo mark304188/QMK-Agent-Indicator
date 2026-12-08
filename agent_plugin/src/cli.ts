@@ -150,7 +150,8 @@ async function runHook(agent: string, flags: Flags): Promise<void> {
     if (action.kind === "none") return
 
     const store = new StateStore()
-    const session = action.session ?? sessionOf(payload)
+    const session =
+      "session" in action && action.session ? action.session : sessionOf(payload)
 
     switch (action.kind) {
       case "begin":

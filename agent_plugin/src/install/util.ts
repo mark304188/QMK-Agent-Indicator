@@ -59,8 +59,10 @@ export function writeText(path: string, value: string): string | undefined {
   return backup
 }
 
-/** Absolute path to the TypeScript CLI (works from src/install/). */
+/** Absolute path to the CLI (compiled in dist/, source when running tests). */
 export function cliPath(): string {
+  const compiled = fileURLToPath(new URL("../cli.js", import.meta.url))
+  if (existsSync(compiled)) return compiled
   return fileURLToPath(new URL("../cli.ts", import.meta.url))
 }
 

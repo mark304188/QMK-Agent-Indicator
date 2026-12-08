@@ -14,7 +14,7 @@ import { fileURLToPath } from "node:url"
 import { expandHome } from "./util.ts"
 
 export function vendoredDshDir(): string {
-  return fileURLToPath(new URL("../vendor/dsh", import.meta.url))
+  return fileURLToPath(new URL("../../src/vendor/dsh", import.meta.url))
 }
 
 export interface InstallDshOptions {
