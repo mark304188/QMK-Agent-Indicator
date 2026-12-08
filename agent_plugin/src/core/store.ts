@@ -50,6 +50,8 @@ export interface StoreData {
   sessions: Record<string, SessionRecord>
   applied?: StateName
   updatedAt?: number
+  /** When the detached error-expiry timer was started (dedupe marker). */
+  expiryTimerAt?: number
 }
 
 export interface StoreOptions {
@@ -76,7 +78,10 @@ export class StateStore {
 
   constructor(options: StoreOptions = {}) {
     this.path = options.path ?? defaultStorePath()
-    this.errorTtlMs = options.errorTtlMs ?? ERROR_TTL_MS
+    const envTtl = Number(process.env.QMK_AGENT_INDICATOR_ERROR_TTL_MS)
+    this.errorTtlMs =
+      options.errorTtlMs ??
+      (Number.isFinite(envTtl) && envTtl > 0 ? envTtl : ERROR_TTL_MS)
     this.now = options.now ?? Date.now
   }
 

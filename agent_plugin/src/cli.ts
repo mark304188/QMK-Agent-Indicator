@@ -10,6 +10,7 @@
  *   qmk-agent-indicator list | status | preview | doctor
  */
 
+import { spawn } from "node:child_process"
 import { existsSync, readFileSync, rmSync } from "node:fs"
 import { homedir } from "node:os"
 import { join } from "node:path"
@@ -94,6 +95,38 @@ function isState(value: string): value is StateName {
   return (STATE_NAMES as string[]).includes(value)
 }
 
+/**
+ * Error states decay after ERROR_TTL_MS, but hook processes exit immediately.
+ * A detached child watches the deadline and restores the real state.
+ */
+function ensureExpiryTimer(store: StateStore): void {
+  const now = Date.now()
+  const scheduled = store.update((data) => {
+    if (
+      data.expiryTimerAt !== undefined &&
+      now - data.expiryTimerAt < store.errorTtlMs * 4
+    ) {
+      return false
+    }
+    data.expiryTimerAt = now
+    return true
+  })
+  if (!scheduled) return
+
+  const entry = process.argv[1]
+  if (!entry) return
+
+  try {
+    const child = spawn(process.execPath, [entry, "expire"], {
+      detached: true,
+      stdio: "ignore",
+    })
+    child.unref()
+  } catch (error) {
+    debug(`expiry timer failed to start: ${String(error)}`)
+  }
+}
+
 function usage(): void {
   console.log(`QMK-Agent-Indicator
 
@@ -106,6 +139,7 @@ Usage:
   qmk-agent-indicator status
   qmk-agent-indicator preview
   qmk-agent-indicator doctor
+  qmk-agent-indicator expire               (internal: error TTL timer)
 
 Agents:
   claude-code   Claude Code lifecycle hooks (~/.claude/settings.json)
@@ -178,6 +212,7 @@ async function runHook(agent: string, flags: Flags): Promise<void> {
     const force =
       Boolean(flags.force) || event === "SessionStart" || event === "session_start"
     const state = store.desired()
+    if (state === "error") ensureExpiryTimer(store)
     if (!force && state === store.applied()) return
 
     try {
@@ -220,6 +255,7 @@ async function runState(name: string, flags: Flags): Promise<void> {
   })
   const store = new StateStore()
   store.setApplied(name)
+  if (name === "error") ensureExpiryTimer(store)
   console.log(`applied ${name} to ${applied.keyboard}`)
 }
 
@@ -245,6 +281,44 @@ function runStatus(): void {
   console.log(`applied:    ${store.applied() ?? "(never)"}`)
   console.log(`state file: ${store.path}`)
   console.log(`keyboards:  ${devices.length}`)
+}
+
+async function runExpire(flags: Flags): Promise<void> {
+  const store = new StateStore()
+  const directory = directoryFlag(flags)
+  const device = deviceFlag(flags)
+  const started = Date.now()
+
+  try {
+    while (Date.now() - started < 10 * 60_000) {
+      const state = store.desired()
+      if (state !== "error") {
+        if (state !== store.applied()) {
+          try {
+            const applied = await applyState(state, { directory, device })
+            store.setApplied(state)
+            debug(`expire -> ${state} on ${applied.keyboard}`)
+          } catch (error) {
+            debug(`expire apply ${state} failed: ${String(error)}`)
+          }
+        }
+        return
+      }
+
+      const latest = Math.max(
+        0,
+        ...Object.values(store.read().sessions).map(
+          (record) => record.errorAt ?? 0,
+        ),
+      )
+      const wait = latest + store.errorTtlMs - Date.now()
+      await sleep(Math.max(250, Math.min(wait, 2000)))
+    }
+  } finally {
+    store.update((data) => {
+      delete data.expiryTimerAt
+    })
+  }
 }
 
 async function runPreview(flags: Flags): Promise<void> {
@@ -455,6 +529,10 @@ async function main(): Promise<void> {
 
     case "doctor":
       runDoctor()
+      break
+
+    case "expire":
+      await runExpire(flags)
       break
 
     default:
