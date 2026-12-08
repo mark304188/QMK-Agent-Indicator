@@ -93,6 +93,22 @@ test("ending a session removes its waiting prompts", () => {
   }
 })
 
+test("ending a session keeps a fresh error until the TTL", () => {
+  let now = 1_000
+  const { store, cleanup } = makeStore({ now: () => now, errorTtlMs: 100 })
+  try {
+    store.begin("omp", "a")
+    store.fail("omp", "a")
+    store.end("omp", "a")
+    assert.equal(store.desired(), "error")
+
+    now += 150
+    assert.equal(store.desired(), "done")
+  } finally {
+    cleanup()
+  }
+})
+
 test("subagent sessions do not clear the main session", () => {
   const { store, cleanup } = makeStore()
   try {

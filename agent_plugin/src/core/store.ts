@@ -136,6 +136,14 @@ export class StateStore {
       const prefix = this.key(agent, session)
       for (const key of Object.keys(data.sessions)) {
         if (key === prefix || key.startsWith(`${prefix}:`)) {
+          const record = data.sessions[key]
+          // A run that just failed stays red until the error TTL expires,
+          // even though the session has settled.
+          if (record?.errorAt !== undefined) {
+            record.active = false
+            delete record.waiting
+            continue
+          }
           delete data.sessions[key]
         }
       }
