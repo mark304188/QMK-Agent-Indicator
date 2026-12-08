@@ -7,6 +7,7 @@ import test from "node:test"
 import { fileURLToPath } from "node:url"
 
 import { mergeManaged, stripManaged } from "../src/install/util.ts"
+import { codexHookHash } from "../src/install/codex.ts"
 
 const cli = fileURLToPath(new URL("../src/cli.ts", import.meta.url))
 
@@ -66,19 +67,54 @@ test("claude-code install writes hooks and is idempotent", () => {
   }
 })
 
-test("codex install writes hooks.json", () => {
+test("codex install writes hooks.json and trusted hashes", () => {
   const { home, cleanup } = tempHome()
   try {
     const codexHome = join(home, "codex-home")
+    const hooksPath = join(codexHome, "hooks.json")
+    const configPath = join(codexHome, "config.toml")
     const result = run(["install", "codex"], { HOME: home, CODEX_HOME: codexHome })
     assert.equal(result.status, 0, result.stderr)
 
-    const config = JSON.parse(readFileSync(join(codexHome, "hooks.json"), "utf8"))
+    const config = JSON.parse(readFileSync(hooksPath, "utf8"))
     assert.ok(config.hooks.Stop)
     assert.match(config.hooks.Stop[0].hooks[0].command, /hook codex/)
+    // Events Codex 0.145 does not dispatch should not be installed.
+    assert.equal(config.hooks.PreModelRequest, undefined)
+    assert.equal(config.hooks.PostModelRequest, undefined)
+    assert.equal(config.hooks.Interrupt, undefined)
+
+    const trust = readFileSync(configPath, "utf8")
+    assert.ok(trust.includes("[hooks.state]"))
+    assert.ok(trust.includes(`[hooks.state."${hooksPath}:stop:0:0"]`))
+    assert.equal((trust.match(/trusted_hash = "sha256:[0-9a-f]{64}"/g) ?? []).length, 11)
+
+    // Re-running replaces the entries instead of appending duplicates.
+    const second = run(["install", "codex"], { HOME: home, CODEX_HOME: codexHome })
+    assert.equal(second.status, 0, second.stderr)
+    const again = readFileSync(configPath, "utf8")
+    assert.equal((again.match(/trusted_hash = "sha256:[0-9a-f]{64}"/g) ?? []).length, 11)
+    assert.equal((again.match(/^\[hooks\.state\]$/gm) ?? []).length, 1)
+
+    const removed = run(["uninstall", "codex"], { HOME: home, CODEX_HOME: codexHome })
+    assert.equal(removed.status, 0, removed.stderr)
+    const after = readFileSync(configPath, "utf8")
+    assert.doesNotMatch(after, /trusted_hash/)
+    assert.doesNotMatch(after, /hooks\.state\./)
   } finally {
     cleanup()
   }
+})
+
+test("codex hook hash matches Codex's normalized identity", () => {
+  const hash = codexHookHash("Stop", {
+    type: "command",
+    command: "echo hi",
+    commandWindows: "echo hi",
+    timeout: 10,
+    statusMessage: "QMK Agent Indicator",
+  })
+  assert.equal(hash, "c53b8d23ca21be0a3c1e47a6835e71917054c76c2901556a63865d726886feb8")
 })
 
 test("pi install writes an extension that forwards events", () => {

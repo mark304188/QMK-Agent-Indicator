@@ -34,6 +34,14 @@ export function readJson(path: string): any {
   }
 }
 
+export function readText(path: string): string {
+  try {
+    return readFileSync(path, "utf8")
+  } catch {
+    return ""
+  }
+}
+
 export function backupFile(path: string): string | undefined {
   if (!existsSync(path)) return undefined
   const backup = `${path}.bak-${Date.now()}`

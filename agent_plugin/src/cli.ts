@@ -365,7 +365,8 @@ async function runInstall(agent: string, flags: Flags): Promise<void> {
     case "codex": {
       const result = installCodex({ project, dryRun })
       reportInstall("Codex hooks", result.path, dryRun, result.backup)
-      console.log("  Codex requires a one-time trust: open /hooks in Codex and trust the new entries.")
+      reportInstall("Codex hook trust", result.trustPath, dryRun, result.trustBackup)
+      if (!dryRun) console.log("  Restart Codex if it is already running.")
       break
     }
     case "pi": {
@@ -420,6 +421,7 @@ function runUninstall(agent: string, flags: Flags): void {
     case "codex": {
       const result = uninstallCodex({ project, dryRun })
       reportInstall("Codex hooks", result.path, dryRun, result.backup, "removed")
+      reportInstall("Codex hook trust", result.trustPath, dryRun, result.trustBackup, "removed")
       break
     }
     case "pi": {
