@@ -16,7 +16,7 @@
  * When the package is installed from the npm registry the originals are not
  * present, so the script leaves the files already packed in the tarball alone.
  */
-import { cpSync, existsSync, mkdirSync, rmSync } from "node:fs"
+import { cpSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs"
 import { dirname, join } from "node:path"
 import { fileURLToPath } from "node:url"
 
@@ -35,6 +35,16 @@ function reset(dir) {
   rmSync(dir, { recursive: true, force: true })
 }
 
+/** Copy a README without the standalone-package deprecation banner. */
+function copyReadme(src, dest) {
+  const text = readFileSync(src, "utf8")
+  const cleaned = text.replace(
+    /<!-- DEPRECATED-BEGIN -->[\s\S]*?<!-- DEPRECATED-END -->\n?/,
+    "",
+  )
+  writeFileSync(dest, cleaned)
+}
+
 let copied = 0
 
 // --- core: VIA transport and config protocol -------------------------------
@@ -50,7 +60,7 @@ if (existsSync(opencodeSrc)) {
   const dest = join(packageRoot, "src/vendor/opencode")
   reset(dest)
   copy(join(opencodeSrc, "package.json"), join(dest, "package.json"))
-  copy(join(opencodeSrc, "README.md"), join(dest, "README.md"))
+  copyReadme(join(opencodeSrc, "README.md"), join(dest, "README.md"))
   copy(join(opencodeSrc, "tsconfig.json"), join(dest, "tsconfig.json"))
   copy(join(opencodeSrc, "src"), join(dest, "src"))
   // The plugin imports these as local siblings; keep the single-source copies.

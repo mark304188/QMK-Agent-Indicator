@@ -1,5 +1,11 @@
 # opencode-qmk-agent-indicator
 
+<!-- DEPRECATED-BEGIN -->
+> **已弃用为独立包。** 新安装请用 `qmk-agent-indicator install opencode`。
+> 本目录保留为 OpenCode 插件源码，由 `agent_plugin` vendoring 使用；
+> 详见 [`DEPRECATED.md`](./DEPRECATED.md)。
+<!-- DEPRECATED-END -->
+
 OpenCode 插件：把 QMK/VIA 键盘变成 OpenCode 状态指示灯（server + TUI）。
 
 **GitHub：<https://github.com/mark304188/QMK-Agent-Indicator>**
@@ -13,11 +19,14 @@ OpenCode 插件：把 QMK/VIA 键盘变成 OpenCode 状态指示灯（server + T
 
 ## 安装
 
+推荐用通用 npm 包（默认全局）：
+
 ```bash
-# 在仓库根目录
-./install.sh opencode           # 全局安装（所有项目）
-./install.sh opencode --local   # 只装当前项目
+npm install -g qmk-agent-indicator
+qmk-agent-indicator install opencode
 ```
+
+legacy：仓库内 `./install.sh opencode` / `--local` 仍然可用，但独立包已弃用。
 
 全局安装会把插件放到
 `~/.config/opencode/local-plugins/qmk-agent-indicator`，并写入

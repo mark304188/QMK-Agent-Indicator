@@ -213,6 +213,10 @@ install_opencode_dry() {
 
 echo "QMK-Agent-Indicator install ($root)"
 [[ -n "$agent" ]] && echo "agent: $agent ($scope)"
+if [[ "$agent" == "opencode" ]]; then
+    echo "warning: opencode_plugin/ is deprecated as a standalone package;"
+    echo "         prefer: qmk-agent-indicator install opencode"
+fi
 
 if [[ "$mode" == "all" || "$mode" == "sync" ]]; then
     if [[ -n "$dry_run" ]]; then
