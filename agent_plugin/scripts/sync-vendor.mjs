@@ -38,11 +38,21 @@ function reset(dir) {
 /** Copy a README without the standalone-package deprecation banner. */
 function copyReadme(src, dest) {
   const text = readFileSync(src, "utf8")
-  const cleaned = text.replace(
-    /<!-- DEPRECATED-BEGIN -->[\s\S]*?<!-- DEPRECATED-END -->\n?/,
-    "",
-  )
+  const cleaned = text
+    .replace(/<!-- DEPRECATED-BEGIN -->[\s\S]*?<!-- DEPRECATED-END -->\n?/, "")
+    .replace(/\n{3,}/g, "\n\n")
+  mkdirSync(dirname(dest), { recursive: true })
   writeFileSync(dest, cleaned)
+}
+
+/** Copy the OpenCode manifest without the standalone-only deprecation file. */
+function copyOpencodeManifest(src, dest) {
+  const pkg = JSON.parse(readFileSync(src, "utf8"))
+  if (Array.isArray(pkg.files)) {
+    pkg.files = pkg.files.filter((entry) => entry !== "DEPRECATED.md")
+  }
+  mkdirSync(dirname(dest), { recursive: true })
+  writeFileSync(dest, `${JSON.stringify(pkg, null, 2)}\n`)
 }
 
 let copied = 0
@@ -59,7 +69,7 @@ const opencodeSrc = join(repoRoot, "opencode_plugin")
 if (existsSync(opencodeSrc)) {
   const dest = join(packageRoot, "src/vendor/opencode")
   reset(dest)
-  copy(join(opencodeSrc, "package.json"), join(dest, "package.json"))
+  copyOpencodeManifest(join(opencodeSrc, "package.json"), join(dest, "package.json"))
   copyReadme(join(opencodeSrc, "README.md"), join(dest, "README.md"))
   copy(join(opencodeSrc, "tsconfig.json"), join(dest, "tsconfig.json"))
   copy(join(opencodeSrc, "src"), join(dest, "src"))
