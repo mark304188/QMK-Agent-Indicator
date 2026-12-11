@@ -31,10 +31,10 @@ Pi、omp、DSH 提供 hooks / extension / Host 适配层，并复用 OpenCode �
 
 ```bash
 npm install -g qmk-agent-indicator
-qmk-agent-indicator install claude-code   # 或 codex / pi / opencode / dsh
+qmk-agent-indicator install claude-code   # 或 codex / pi / omp / opencode / dsh
 ```
 
-也可以从仓库安装 OpenCode 插件：
+也可以从仓库安装 OpenCode 插件（legacy；独立包已弃用，推荐用上面的通用包）：
 
 ```bash
 ./install.sh                    # 只装控制脚本（ts 依赖）
@@ -65,7 +65,7 @@ Linux 再执行 `sudo ./install_udev.sh` 并拔插键盘。
 ```text
 ts/                   纯 TypeScript 控制脚本（via / config / cli，单一来源）
 python/               Python 控制脚本（备用）
-opencode_plugin/      OpenCode 插件（server + TUI）
+opencode_plugin/      OpenCode 插件源码（已弃用为独立包；由 agent_plugin vendoring）
 dsh_plugin/           DSH 独立网页插件（纯前端，WebHID，无构建）
 agent_plugin/         通用 npm 包（Claude Code / Codex / Pi / omp / DSH Host / OpenCode）
 install.sh            同步共享 TS 文件 + 安装依赖（agent 参数）
@@ -113,6 +113,13 @@ try {
 ---
 
 ## 2. OpenCode 插件
+
+> **已弃用为独立包**：新安装请用 `qmk-agent-indicator install opencode`（通用
+> npm 包，默认全局）。本目录保留为 OpenCode server + TUI 的源码，由
+> `agent_plugin/scripts/sync-vendor.mjs` vendoring 使用。
+> 详见 `opencode_plugin/DEPRECATED.md`。
+
+`./install.sh opencode` 仍可用，但属于仓库内的 legacy 安装方式。
 
 默认**全局安装**（所有项目生效）：
 
@@ -187,7 +194,7 @@ qmk-agent-indicator install dsh
 | Codex | `~/.codex/hooks.json` + `~/.codex/config.toml` | 生命周期 hooks（安装器写入信任哈希，重启 Codex 生效） |
 | Pi | `~/.pi/agent/extensions/qmk-agent-indicator.ts` | extension 转发事件 |
 | omp | `~/.omp/agent/extensions/qmk-agent-indicator.ts` | extension 转发事件（`session_stop` 收尾，授权/重试单独映射） |
-| OpenCode | `~/.config/opencode/local-plugins/qmk-agent-indicator` | 复用现有 server + TUI 插件 |
+| OpenCode | `~/.config/opencode/local-plugins/qmk-agent-indicator` | 通用包安装（推荐）；独立 `opencode_plugin/` 已弃用 |
 | DSH（集成包） | `~/.qmk-agent-indicator/dsh-plugin` | DSH Host 插件，node-hid，共享状态机 |
 | DSH（独立网页版） | `dsh_plugin/` | 纯前端 WebHID，浏览器直连 |
 

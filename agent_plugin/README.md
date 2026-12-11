@@ -49,9 +49,11 @@ target without writing.
   extension API is the same as Pi, but omp settles on `session_stop`,
   `tool_approval_requested` / `plan_review_requested` show `waiting`, and
   `auto_retry_start` shows `error` until the retry succeeds.
-- **OpenCode** — copies the OpenCode server + TUI plugin to
+- **OpenCode** — copies the vendored OpenCode server + TUI plugin to
   `~/.config/opencode/local-plugins/qmk-agent-indicator` and adds it to the
-  global `opencode.json`.
+  global `opencode.json`. This is the supported distribution; the
+  repository's `opencode_plugin/` directory is retained as the source and is
+  deprecated as a standalone package.
 - **DSH** — generates a Harness Host plugin at
   `~/.qmk-agent-indicator/dsh-plugin` (add it in the DSH plugin manager, or
   use `--link`). It watches `api-session/status`, `api-session/error`,

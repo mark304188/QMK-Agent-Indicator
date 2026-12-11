@@ -15,7 +15,7 @@ ts/                   纯 TypeScript 控制层（主实现，node-hid）
 python/               Python 控制脚本（备用）
   qmk_agent_indicator.py
   requirements.txt
-opencode_plugin/      OpenCode 插件（server + TUI）
+opencode_plugin/      OpenCode 插件源码（已弃用为独立包；由 agent_plugin vendoring）
   src/index.ts        服务端：事件 → 键盘状态
   src/tui.ts          TUI：/indicator 菜单、选择键盘
   src/via.ts          由 install.sh 从 ts/src 生成（gitignore）
@@ -46,6 +46,9 @@ OpenCode events ──▶ opencode_plugin/src/index.ts
                         ▼
                     /dev/hidraw* / HID
 ```
+
+`opencode_plugin/` 已弃用为独立包，但仍保留为源码；通用 npm 包通过
+`sync-vendor.mjs` 复制它并使用同一份实现。
 
 Python 版是独立备用路径，读取同一份配置、同样的状态名。
 
@@ -222,10 +225,14 @@ Python 版额外支持 64 字节和 report descriptor 探测。
 
 ### 一键安装
 
+> **`opencode_plugin/` 已弃用为独立包**：新安装用
+> `qmk-agent-indicator install opencode`；下面的 `./install.sh opencode`
+> 作为 legacy 方式保留。
+
 ```bash
 ./install.sh                    # 只装控制脚本（ts 依赖）
-./install.sh opencode           # OpenCode 插件，默认全局（所有项目）
-./install.sh opencode --local   # 只装到当前项目
+./install.sh opencode           # legacy，默认全局（所有项目）
+./install.sh opencode --local   # legacy，只装到当前项目
 ./install.sh opencode --sync-only
 ./install.sh opencode --deps-only
 ./install.sh claude-code        # 或 codex / pi / omp / dsh（转发给通用包）
@@ -329,7 +336,8 @@ agent 事件/状态 ──▶ qmk-agent-indicator-ts/via（或 python CLI state�
 `agent_plugin/` 就是这个模式的通用实现：Claude Code / Codex / Pi / omp 的
 hooks/extension 和 DSH Host 事件只负责把事件转成
 `begin/end/wait/resolve/fail`，由 `src/core/store.ts` 统一计算状态，再由
-`src/core/via.ts` 下发。OpenCode 通过 `sync-vendor.mjs` 复用现有插件；
+`src/core/via.ts` 下发。OpenCode 通过 `sync-vendor.mjs` 复用
+`opencode_plugin/` 的源码；该目录已弃用为独立分发包，但仍保留为源码。
 DSH 集成包生成 Host 插件，独立网页版则保留自己的 WebHID 实现。
 
 `store.ts` 把 error 记成时间戳；CLI 应用 error 后会启动一个 detached
